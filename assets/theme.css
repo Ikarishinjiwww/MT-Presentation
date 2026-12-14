@@ -1,0 +1,96 @@
+/* theme.css — EVERY visual decision (colours, fonts, sizes, radii, borders, spacing, motion).
+   Replace this ONE file to re-skin the tool. Neutral wireframe defaults. */
+:root {
+  /* colours */
+  --mt-page: #ffffff;            /* page background (phone, standalone screen) */
+  --mt-surface: #f2f2f2;         /* cards, panels, inputs */
+  --mt-surface-2: #e4e4e4;       /* pressed / selected background, empty dots */
+  --mt-text: #111111;            /* primary text */
+  --mt-text-secondary: #444444;  /* secondary text, Chinese sub-labels */
+  --mt-text-muted: #6b6b6b;      /* hints, counters */
+  --mt-line: #9a9a9a;            /* 1px borders, axes, grid */
+  --mt-line-strong: #111111;     /* emphasised borders, focus ring */
+  --mt-on-strong: #ffffff;       /* text on filled (strong) elements */
+  --mt-cat-a: #111111;           /* category A (strongest evidence): filled */
+  --mt-cat-b: #111111;           /* category B (weakest evidence): outlined */
+  --mt-cat-a-fill: #111111;
+  --mt-cat-b-fill: transparent;
+  --mt-positive: #111111;        /* sent ✓, connected */
+  --mt-attention: #111111;       /* failed send, armed, response cue */
+  --mt-attention-bg: #e4e4e4;
+  --mt-beat-off: #e4e4e4;        /* beat light off */
+  --mt-beat-on: #111111;         /* beat light on */
+  --mt-paper: #ffffff;           /* lyric sheet paper */
+  --mt-ink: #111111;             /* lyric sheet ink */
+  --mt-qr-fg: #000000;
+  --mt-qr-bg: #ffffff;
+  --mt-overlay: #ffffff;         /* toast / dialog background */
+  --mt-seat-fill: #ffffff;       /* empty seat in the seat arc */
+
+  /* fonts */
+  --mt-font-ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
+  --mt-font-zh: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --mt-font-num: -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mt-weight-normal: 400;
+  --mt-weight-strong: 700;
+  --mt-line-height: 1.5;
+  --mt-line-height-tight: 1.2;
+
+  /* type scale (phone) */
+  --mt-fs-xs: 12px;
+  --mt-fs-sm: 14px;
+  --mt-fs-base: 16px;            /* never below 16px for inputs (iOS zoom) */
+  --mt-fs-input: 16px;
+  --mt-fs-lg: 19px;
+  --mt-fs-xl: 24px;
+  --mt-fs-zh-ratio: 0.82;        /* Chinese sub-label size relative to its Japanese label */
+  /* type scale (screen; vmin-relative so it scales with the box) */
+  --mt-sfs-sm: 2.2vmin;
+  --mt-sfs-base: 3vmin;
+  --mt-sfs-lg: 4.2vmin;
+  --mt-sfs-xl: 7vmin;
+  --mt-sfs-count: 9vmin;
+  --mt-sfs-line-max: 13vmin;     /* upper bound for the conductor line (auto-fit shrinks it) */
+
+  /* shape */
+  --mt-radius: 0px;
+  --mt-radius-chip: 0px;
+  --mt-border: 1px;
+  --mt-border-strong: 2px;
+  --mt-touch: 48px;              /* minimum touch target (>= 44px) */
+
+  /* spacing scale */
+  --mt-space-1: 4px;
+  --mt-space-2: 8px;
+  --mt-space-3: 12px;
+  --mt-space-4: 16px;
+  --mt-space-5: 24px;
+  --mt-space-6: 32px;
+  --mt-sspace-1: 1vmin;          /* screen spacing */
+  --mt-sspace-2: 2vmin;
+  --mt-sspace-3: 3.5vmin;
+
+  /* motion */
+  --mt-dur-fast: 120ms;
+  --mt-dur-base: 240ms;
+  --mt-dur-slow: 700ms;          /* reveal bars, chip fade-in */
+  --mt-ease: ease-out;
+
+  /* charts and drawings */
+  --mt-stroke-thin: 1.5;         /* participant lines (SVG user units) */
+  --mt-stroke: 2;                /* faces, circle pairs, axes */
+  --mt-stroke-bold: 3;
+  --mt-dot-r: 4;                 /* participant dots in result charts */
+  --mt-chart-opacity: 0.75;
+  --mt-sheet-stroke: 2;          /* lyric sheet border (px, also used in PNG export) */
+  --mt-quiet-scale: 0.55;        /* beat lamps while one person reads (beats 1–8 of line cycles) */
+  --mt-quiet-opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --mt-dur-fast: 0ms;
+    --mt-dur-base: 0ms;
+    --mt-dur-slow: 0ms;
+  }
+}
