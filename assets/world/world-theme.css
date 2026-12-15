@@ -1,0 +1,17 @@
+/* COPY of deck/show/skins/main/world/world-theme.css (the deck is the source of truth). Standalone screen only. */
+/* world-theme.css — the 星図 world's values for the theme's colour tokens (typography stays the runtime's). */
+:root {
+  --ground: #07060d;
+  --ground-2: #0e0b17;
+  --accent: #f6bd74;
+  --accent-soft: rgba(246, 189, 116, .28);
+  --cat-goal: #f6bd74;
+  --cat-process: #8fd8cc;
+  --cat-relation: #f0a3b8;
+  --cat-pro: #aebcff;
+  --v-full: #f6d8a8;
+  --v-part: #cda67c;
+  --v-none: rgba(244, 237, 227, .42);
+}
+/* the tool pages are now dark and transparent with light text: no light plate under them */
+:root { --tool-ground: transparent; }

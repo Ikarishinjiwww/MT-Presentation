@@ -71,20 +71,38 @@
     return wrap;
   };
 
-  /* ---------- faces (level 0..4) ---------- */
+  /* ---------- faces: six levels, i = face - 1 (0 = unhappiest, 5 = happiest) ----------
+     Our own line drawings (no published face scale). Each face is drawn in its mood light (--mt-mood-<face>): one light
+     that changes temperature and brightness, warm and bright at the top, cool and dim at the bottom. The low end is sad
+     and heavy (drooping lids, deep frown), never angry (no brows); 3 and 4 sit just below / above neutral; 6 is an open smile. */
+  MT.MOOD_LEVELS = 6;
+  MT.moodVar = function (face) { return 'var(--mt-mood-' + face + ')'; };
   MT.face = function (level) {
-    var mouth = [-5, -2.5, 0, 3, 6][level];
-    var svg = s('svg', { viewBox: '0 0 40 40', class: 'face-svg', 'aria-hidden': 'true', focusable: 'false' });
-    svg.appendChild(s('circle', { cx: 20, cy: 20, r: 17, class: 'stroke-draw' }));
-    svg.appendChild(s('circle', { cx: 14, cy: 16, r: 1.8, class: 'fill-draw' }));
-    svg.appendChild(s('circle', { cx: 26, cy: 16, r: 1.8, class: 'fill-draw' }));
-    var y = 27 - mouth / 2;
-    if (mouth === 0) svg.appendChild(s('line', { x1: 13, y1: 27, x2: 27, y2: 27, class: 'stroke-draw' }));
-    else svg.appendChild(s('path', { d: 'M13 ' + y + ' Q20 ' + (y + mouth * 1.6) + ' 27 ' + y, class: 'stroke-draw' }));
-    if (level === 0) {
-      svg.appendChild(s('line', { x1: 10.5, y1: 11, x2: 16, y2: 12.5, class: 'stroke-draw' }));
-      svg.appendChild(s('line', { x1: 29.5, y1: 11, x2: 24, y2: 12.5, class: 'stroke-draw' }));
-    }
+    level = Math.max(0, Math.min(5, Math.floor(level)));
+    var face = level + 1;
+    var svg = s('svg', { viewBox: '0 0 40 40', class: 'face-svg mood-face', 'data-mood': String(face), 'aria-hidden': 'true', focusable: 'false' });
+    svg.setAttribute('style', 'color:' + MT.moodVar(face) + ';--face-glow:var(--mt-mood-glow-' + face + ')');
+    function st(el) { el.setAttribute('class', 'stroke-draw mood-stroke'); el.setAttribute('style', 'stroke:currentColor;fill:none'); return el; }
+    function dot(cx) { var c = s('circle', { cx: cx, cy: 16.5, r: 1.9, class: 'fill-draw mood-fill' }); c.setAttribute('style', 'fill:currentColor;stroke:none'); return c; }
+    svg.appendChild(st(s('circle', { cx: 20, cy: 20, r: 17 })));
+    // eyes
+    if (level === 0) {          // heavy, drooping lids (outer ends lower): sad, not angry
+      svg.appendChild(st(s('path', { d: 'M11.5 18 Q14 15.6 16.5 16.4' })));
+      svg.appendChild(st(s('path', { d: 'M28.5 18 Q26 15.6 23.5 16.4' })));
+    } else if (level === 5) {   // smiling eyes
+      svg.appendChild(st(s('path', { d: 'M11.5 17.5 Q14 14 16.5 17.5' })));
+      svg.appendChild(st(s('path', { d: 'M23.5 17.5 Q26 14 28.5 17.5' })));
+    } else { svg.appendChild(dot(14)); svg.appendChild(dot(26)); }
+    // mouth: curvature from a deep frown to a wide smile; 6 is an open smile (outline only)
+    var M = [
+      { w: 7, y: 29.5, c: -6.5 },   // 1
+      { w: 7, y: 28.5, c: -3.6 },   // 2
+      { w: 6, y: 27.5, c: -1.3 },   // 3 just below neutral
+      { w: 6.5, y: 26.5, c: 1.8 },  // 4 just above neutral
+      { w: 8, y: 25.5, c: 5 }       // 5
+    ];
+    if (level === 5) svg.appendChild(st(s('path', { d: 'M11.5 24.5 L28.5 24.5 Q28 32.5 20 32.5 Q12 32.5 11.5 24.5 Z' })));
+    else { var m = M[level]; svg.appendChild(st(s('path', { d: 'M' + (20 - m.w) + ' ' + m.y + ' Q20 ' + (m.y + m.c * 1.6) + ' ' + (20 + m.w) + ' ' + m.y }))); }
     return svg;
   };
 
@@ -251,6 +269,16 @@
   MT.anyComposing = function () { return composingCount > 0; };
 
   /* ---------- handout: {heading, paragraphs[], list[], table?:{head[], rows[][]}} — textContent only ---------- */
+  /* reference strings mark italics with *…* (APA): render those spans as <i>, everything as text (never markup) */
+  MT.italicText = function (el, str) {
+    el.textContent = '';
+    String(str == null ? '' : str).split(/(\*[^*]+\*)/).forEach(function (part) {
+      if (!part) return;
+      if (/^\*[^*]+\*$/.test(part)) el.appendChild(h('i', { text: part.slice(1, -1) }));
+      else el.appendChild(document.createTextNode(part));
+    });
+    return el;
+  };
   MT.renderHandout = function (el) {
     el.textContent = '';
     C().HANDOUT.forEach(function (sec) {
@@ -261,7 +289,7 @@
       items = items.map(function (it) { return it === '@ios_source' ? C().ios.source : it; });
       if (items.length) {
         var ul = h(isClaims ? 'ol' : 'ul', { class: 'handout-list' });
-        items.forEach(function (it) { ul.appendChild(h('li', null, [typeof it === 'string' ? MT.phr(h('span'), it) : MT.bi(it)])); });
+        items.forEach(function (it) { ul.appendChild(h('li', null, [typeof it === 'string' ? (sec.refs ? MT.italicText(h('span'), it) : MT.phr(h('span'), it)) : MT.bi(it)])); });
         b.appendChild(ul);
       }
       if (sec.table && sec.table.head) {

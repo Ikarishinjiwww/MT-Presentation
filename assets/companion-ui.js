@@ -42,7 +42,7 @@
   function refsOf(keys) { keys = [].concat.apply([], (keys || []).map(function (k) { return [].concat(k); })).filter(Boolean); return keys.length ? function () { return keys.map(refNode); } : null; }
   function more(detail, extraNodes) { return tools(detail || (extraNodes ? function () { return typeof extraNodes === 'function' ? extraNodes() : extraNodes; } : null), null); }
   function refByKey(k) { var r = K().refs; return r.talk.filter(function (x) { return x.key === k; })[0] || r.aids.filter(function (x) { return x.key === k; })[0]; }
-  function refNode(k) { var r = refByKey(k); return r ? h('p', { class: 'cp-ref', lang: /[\u3040-\u30ff\u4e00-\u9fff]/.test(r.t.slice(0, 4)) ? 'ja' : 'en', text: r.t }) : null; }
+  function refNode(k) { var r = refByKey(k); return r ? MT.italicText(h('p', { class: 'cp-ref', lang: /[\u3040-\u30ff\u4e00-\u9fff]/.test(r.t.slice(0, 4)) ? 'ja' : 'en' }), r.t) : null; }
   function cite(txt) { return h('div', { class: 'cp-cite' }, [h('span', { class: 'cp-cite-t', text: txt })]); }
   function linkTo(id, label) {
     var a = h('button', { type: 'button', class: 'cp-xref', 'data-to': id, text: '→ ' + label });
@@ -351,13 +351,14 @@
     return f;
   }
   /* three-point lines: the class faint, the class mean teal, mine amber */
-  function figLines(rows, mine, levels) {
+  function figLines(rows, mine, levels, mood) {
     var W = 340, H = 180, L = 30, Rr = 318, T = 16, B = 40;
     var f = svg(W, H, 'fig-lines');
     var xs = [L, (L + Rr) / 2, Rr], Y = function (v) { return T + (levels - v) * (H - T - B) / (levels - 1); };
     for (var lv = 1; lv <= levels; lv++) f.appendChild(s('line', { x1: L - 8, x2: Rr + 8, y1: Y(lv), y2: Y(lv), class: 'fig-rung fig-faint' }));
-    f.appendChild(txt(L - 14, Y(levels) + 4, String(levels), 'fig-num fig-quiet fig-small', 'end'));
-    f.appendChild(txt(L - 14, Y(1) + 4, '1', 'fig-num fig-quiet fig-small', 'end'));
+    if (mood) for (var ml = 1; ml <= levels; ml++) { var md = s('circle', { cx: L - 8, cy: Y(ml), r: 2.6, class: 'mood-tick' }); md.setAttribute('style', 'fill:' + MT.moodVar(ml) + ';filter:var(--mt-mood-glow-' + ml + ')'); f.appendChild(md); }   // each level's mark is its light
+    f.appendChild(txt(L - (mood ? 16 : 14), Y(levels) + 4, String(levels), 'fig-num fig-quiet fig-small', 'end'));
+    f.appendChild(txt(L - (mood ? 16 : 14), Y(1) + 4, '1', 'fig-num fig-quiet fig-small', 'end'));
     xs.forEach(function (x, i) { f.appendChild(txt(i === 0 ? x - 8 : i === 2 ? x + 8 : x, H - 12, K().ui.t[i], 'fig-t fig-small', ['start', 'middle', 'end'][i])); });
     function path(v) { var d = ''; v.forEach(function (q, i) { if (q == null) return; d += (d ? ' L' : 'M') + xs[i] + ' ' + Y(q); }); return d; }
     (rows || []).forEach(function (r) { var d = path(r); if (d && d.indexOf('L') > 0) f.appendChild(s('path', { d: d, class: 'ln-class' })); });
@@ -725,7 +726,7 @@
         note.hidden = ok;
         var d = doc(), mine = [d.checkin && d.checkin[m.field], d.t2 && d.t2[m.field], d.t3 && d.t3[m.field]].map(function (v) { return typeof v === 'number' ? v : null; });
         var key = JSON.stringify([ok, rows, mine]); if (box.__k === key) return; box.__k = key; box.textContent = '';
-        box.appendChild(figLines(ok ? rows || [] : [], mine, m.field === 'face' ? 5 : 7));
+        box.appendChild(figLines(ok ? rows || [] : [], mine, m.field === 'face' ? (C().MOOD_LEVELS || 6) : 7, m.field === 'face'));
       } };
     };
     B.moments = function () {
@@ -783,7 +784,7 @@
     B.refs = function () {
       var r = KK.refs;
       var ol = h('ul', { class: 'cp-refs' });
-      r.talk.forEach(function (x) { ol.appendChild(h('li', { class: 'cp-ref', lang: /^[A-Za-z]/.test(x.t) ? 'en' : 'ja', text: x.t })); });
+      r.talk.forEach(function (x) { ol.appendChild(MT.italicText(h('li', { class: 'cp-ref', lang: /^[A-Za-z]/.test(x.t) ? 'en' : 'ja' }), x.t)); });
       var ol2 = h('ul', { class: 'cp-refs' });
       r.aids.forEach(function (x) { ol2.appendChild(h('li', { class: 'cp-ref', lang: 'en', text: x.t })); });
       return { el: h('div', { class: 'cp-m cp-refs-m' }, [pair(UI.refsHead, 'cp-label'), ol, pair(UI.aidRefsHead, 'cp-label'), ol2, ARCH ? pair(UI.archiveNote, 'cp-note') : null]) };

@@ -352,11 +352,14 @@
       h('div', { class: 'lights-box' }, [this.lights, this.quietEl]),
       h('div', { class: 'cond-meta cond-info' }, [this.armedEl, this.tempoLabel, this.seatsLabel])
     ]);
-    this.chordBox = h('div', { class: 'chord-box' }, [this.chordName, this.finger]);
+    this.nowTag = h('div', { class: 'chord-now', text: (C().stageOps || {}).now || '' });
+    this.chordBox = h('div', { class: 'chord-box' }, [this.nowTag, this.chordName, this.finger]);
     this.bar = h('div', { class: 'cycle-bar' });
     var zoneSpans = [[0, 8], [8, 12], [12, 16]];
     this.zones = zoneSpans.map(function (z, zi) {
       var zone = h('div', { class: 'cycle-zone zone-' + zi, style: '--cells:' + (z[1] - z[0]) });
+      // the chord of each span, over the band (C while one reads, Am from beat 9); the lit one is the chord of now
+      zone.appendChild(h('div', { class: 'zone-chord num', 'data-chord': zi === 0 ? 'C' : 'Am', text: zi === 0 ? c.chordC : c.chordAm }));
       var cells = h('div', { class: 'zone-cells' });
       for (var b = z[0]; b < z[1]; b++) cells.appendChild(h('span', { class: 'cycle-cell', 'data-b': b }));
       zone.appendChild(cells);
@@ -651,6 +654,15 @@
     var entry = null;
     if (cur && cur.ph && !countIn) entry = this.entryAt(cur.c, cur.ph);
     if (entry && entry.e.type === 'final') chord = 'C';
+    // one label per chord span: a zone that keeps the previous zone's chord shows none (Am spans beats 9–16 once)
+    var zNow = running && !countIn && b >= 0 ? (b < 8 ? 0 : b < 12 ? 1 : 2) : -1, prevName = null, owner = -1, owners = [];
+    this.zones.forEach(function (z, zi) {
+      var zc = z.firstChild, name = entry && entry.e.type === 'final' ? 'C' : (zi === 0 ? 'C' : 'Am');
+      if (zc.getAttribute('data-chord') !== name) { zc.setAttribute('data-chord', name); zc.textContent = name === 'C' ? c.chordC : c.chordAm; }
+      var cont = name === prevName; zc.classList.toggle('is-cont', cont); if (!cont) owner = zi; owners[zi] = owner; prevName = name;
+    });
+    this.zones.forEach(function (z, zi) { z.firstChild.classList.toggle('is-now', zNow >= 0 && owners[zNow] === zi); });
+    this.chordBox.classList.toggle('is-running', running);
     if (this.chordKey !== chord) { this.chordKey = chord; this.chordName.textContent = chord === 'C' ? c.chordC : c.chordAm; this.finger.textContent = ''; this.finger.appendChild(this.chordChart({ mini: true, chart: c.charts[chord === 'C' ? 'C' : 'Am'] })); }
     // tempo, seats, armed
     var tl = c.tempos[this.bpm] || MT.fmt(c.tempoOther, { n: this.bpm });

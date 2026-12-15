@@ -7,6 +7,9 @@
   document.title = C.session;
   var P = MT.parseHash(location.hash);
   var EMBED = P.embed;
+  /* LINK GUARD constant: the site's own public address, used whenever this page does not run from an http(s) origin */
+  var MT_PUBLIC_BASE = 'https://ikarishinjiwww.github.io/MT-Presentation/';
+  var LOCAL_PAGE = !/^https?:$/i.test(location.protocol);
   var HAS_PARENT = window.parent && window.parent !== window;
   document.body.classList.toggle('embed', EMBED);
   var VIEWS = ['setup', 'join', 'checkin', 'songs', 'vote', 'write', 'conductor', 'results', 'moments', 'sheet'];
@@ -32,8 +35,127 @@
       navBtns[v] = b; nav.appendChild(b);
     });
     header = h('header', { class: 'screen-header' }, [h('span', { class: 'session-name', text: C.session }), statusEl, nav]);
-    app.appendChild(header);
+    document.body.appendChild(header);   // outside the stage box: the chrome lives in the stage's top margin
+    document.documentElement.classList.add('mt-standalone');
   }
+  /* ---------------- standalone: the deck's sky behind the views, and a chrome that steps back ---------------- */
+  var Sky = (function () {
+    if (EMBED) return null;   // inside the deck the deck draws its own world; phones never load this file
+    var host = null, ok = false, W = null, lastKey = '', stopped = false;
+    // deck section per view (the tool follows the deck's hours) and the deck's default mood per section (runtime.js SECTION_MOOD)
+    var SECTION = { setup: 'B', join: 'B', checkin: 'B', songs: 'B', vote: 'F', write: 'G', conductor: 'G', results: 'H', moments: 'H', sheet: 'I' };
+    var MOOD = { B: 'light', F: 'calm', G: 'bright', H: 'low', I: 'low' };
+    function unit() { return Math.min(window.innerWidth / 1920, window.innerHeight / 1080); }   // 1 stage px (contain)
+    function off() { var k = unit(); return [(window.innerWidth - 1920 * k) / 2, (window.innerHeight - 1080 * k) / 2]; }
+    function place() { if (!host) return; var k = unit(), o = off(); host.style.transform = 'translate(' + o[0] + 'px,' + o[1] + 'px) scale(' + k + ')'; }
+    function fail() { ok = false; stopped = true; if (host) host.classList.add('is-off'); }
+    /* THE CONDUCTOR COMES FIRST. The world draws from requestAnimationFrame callbacks named frame / frame2 (world.js).
+       'slow' (watchdog): those callbacks run once a second only — a nearly still sky that still takes the views' colours;
+       'stopped' (any failure): never again. Every other callback (the conductor's) is untouched. */
+    var rafNative = window.requestAnimationFrame.bind(window);
+    var slow = false;   // slow: the world keeps one frame a second (so it still follows the views' colours), nothing more
+    window.requestAnimationFrame = function (cb) {
+      if (cb && (cb.name === 'frame' || cb.name === 'frame2')) {
+        if (stopped) return 0;
+        if (slow) { setTimeout(function () { rafNative(cb); }, 1000); return 0; }
+      }
+      return rafNative(cb);
+    };
+    function still() { if (slow) return; slow = true; document.body.setAttribute('data-sky', 'slow'); }
+    /* watchdog: frames measured from our own rAF; slower than ~22 fps on average over 1.5 s (after a 2 s warm-up) →
+       still frame, for good (software renderer, a loaded laptop, a long song) */
+    function watch() {
+      var t0 = performance.now(), last = t0, n = 0, sum = 0;
+      (function tick(t) {
+        if (stopped || slow) return;
+        var dt = t - last; last = t;
+        if (t - t0 > 2000) { n++; sum += dt; if (sum > 1500) { if (sum / n > 45) { still(); return; } n = 0; sum = 0; } }
+        rafNative(tick);
+      })(t0);
+    }
+    /* a software renderer never gets the WebGL sky: the world's own Canvas-2D picture instead (WebGL2 hidden while it mounts) */
+    function softwareGL() {
+      try {
+        var c = document.createElement('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'); if (!gl) return true;
+        var ext = gl.getExtension('WEBGL_debug_renderer_info'), r = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+        var lose = gl.getExtension('WEBGL_lose_context'); if (lose) lose.loseContext();
+        return /swiftshader|llvmpipe|software|basic render|mesa offscreen/i.test(r);
+      } catch (e) { return true; }
+    }
+    function call(fn) { if (!ok) return; try { fn(W); } catch (e) { fail(); } }
+    function load() {
+      try {
+        host = h('div', { class: 'mt-sky', 'aria-hidden': 'true' });
+        document.body.insertBefore(host, document.body.firstChild);
+        place();
+        var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = 'assets/world/world-theme.css'; document.head.appendChild(css);
+        var sc = document.createElement('script'); sc.src = 'assets/world/world.js' + (/[?&]tier=/.test(location.search) ? '' : '');
+        sc.onerror = fail;
+        sc.onload = function () {
+          try {
+            W = window.World; if (!W || !W.mount) { fail(); return; }
+            var gc = HTMLCanvasElement.prototype.getContext, soft = softwareGL() && !/[?&]skygl=1/.test(location.search);
+            if (soft) HTMLCanvasElement.prototype.getContext = function (t) { return /webgl/i.test(t) ? null : gc.apply(this, arguments); };
+            try { W.mount(host, { still: /[?&]still=1/.test(location.search) }); } finally { HTMLCanvasElement.prototype.getContext = gc; }
+            document.body.setAttribute('data-sky', soft ? '2d' : 'gl');
+            watch();
+            ok = true;
+            host.addEventListener('webglcontextlost', function () { fail(); }, true);
+            lastKey = ''; Sky.update();
+          } catch (e) { fail(); }
+        };
+        document.head.appendChild(sc);
+      } catch (e) { fail(); }
+    }
+    var api = {
+      update: function () {
+        if (!ok) return;
+        var v = view, sec = SECTION[v] || 'B', key = v + '|' + window.innerWidth + 'x' + window.innerHeight;
+        if (key !== lastKey) {
+          lastKey = key;
+          call(function (w) { w.mood(MOOD[sec] || 'calm', { section: sec }); });
+          call(function (w) {
+            if (v === 'sheet') w.screen({ x: 160, y: 300, w: 1600, h: 700 }, { kind: 'tool' });
+            else if (v === 'setup') w.screen(null);
+            else w.screen({ x: 120, y: 64, w: 1680, h: 920 }, { kind: 'tool' });
+          });
+          call(function (w) { w.form(sec === 'G' ? 'seats' : 'none', sec === 'G' ? { cx: 1501.9, cy: 457.7, r: 184.6 } : {}, { slot: 'seats' }); });
+        }
+        api.zones();
+      },
+      /* where text is, in stage px (window px / u + the deck's tool offset), so nothing bright runs behind it */
+      zones: function () {
+        if (!ok) return;
+        var u = unit(), o = off(), sec = sections[view], out = [];
+        if (!sec || sec.hidden) return;
+        var sel = '.count, .join-instr, .chip, .claim-text, .claim-bars, .verdict, .write-prompt, .line-current, .cue-response, .line-next, .cycle-bar, .chord-box, .panel-title, .chart, .moment-row, .moment-group, .ssheet-title, .ssheet-line, .ssheet-credit, .desk-sec, .vote-legend';
+        Array.prototype.forEach.call(sec.querySelectorAll(sel), function (e) {
+          var r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return;
+          out.push({ x: (r.left - o[0]) / u, y: (r.top - o[1]) / u, w: r.width / u, h: r.height / u });
+        });
+        var zk = JSON.stringify(out.map(function (z) { return [z.x | 0, z.y | 0, z.w | 0, z.h | 0]; }));
+        if (zk === api.zk) return; api.zk = zk;
+        call(function (w) { w.zones(out.slice(0, 24)); });
+      },
+      people: function (c) { call(function (w) { if (w.people) w.people({ joined: c.joined, checkedIn: c.checkin, seats: expected() }, {}); }); },
+      place: place
+    };
+    window.addEventListener('resize', function () { place(); });
+    // off: ?nosky=1, and under automation (navigator.webdriver: the test harness) unless ?sky=1 asks for it (proof shots)
+    if (!/[?&]nosky=1/.test(location.search) && (!navigator.webdriver || /[?&]sky=1/.test(location.search))) load();
+    return api;
+  })();
+  /* the chrome dims away in fullscreen while the mouse rests (the window can then be projected as it is) */
+  if (!EMBED) (function () {
+    var t = null;
+    function wake() {
+      document.body.classList.remove('chrome-idle'); clearTimeout(t);
+      t = setTimeout(function () { if (document.fullscreenElement || (window.innerHeight >= screen.height - 2 && window.innerWidth >= screen.width - 2)) document.body.classList.add('chrome-idle'); }, 2500);
+    }
+    ['mousemove', 'mousedown', 'keydown', 'touchstart'].forEach(function (ev) { window.addEventListener(ev, wake, { passive: true }); });
+    document.addEventListener('fullscreenchange', wake);
+    wake();
+  })();
   var main = h('main', { class: 'screen-main' });
   app.appendChild(main);
   var sections = {};
@@ -312,6 +434,7 @@
     ]);
     el.appendChild(h('div', { class: 'write-stage' }, [prompt, ctr.el]));
     el.appendChild(h('div', { class: 'write-tools' }, [plus])); el.appendChild(box);
+    if (header) header.insertBefore(plus, header.querySelector('.screen-nav'));   // operator only: in the chrome, never in the picture
     return { render: function (c) { ctr.set(c.line, expected()); } };
   })();
 
@@ -330,6 +453,7 @@
   });
   var play = null;
   window.__mtc = cond;
+  if (header) { var cctl = sections.conductor.querySelector('.cond-controls'); if (cctl) header.insertBefore(cctl, header.querySelector('.screen-nav')); }
   V.conductor = { render: function () { if (cond.phase !== 'song') cond.render(true); }, resize: function () { cond.resize(); } };
 
   // results: sub-views stepped by advance (1 mood lines, 2 closeness lines, 3 moment bars + caption)
@@ -352,7 +476,7 @@
       if (key === this.key) return;
       if (Date.now() < busy) { setTimeout(scheduleRender, busy - Date.now() + 30); return; }   // let an arrival finish before redrawing
       this.key = key;
-      drawTrajectories(pMood, 'face', 5, C.results.mood);
+      drawTrajectories(pMood, 'face', C.MOOD_LEVELS || MT.MOOD_LEVELS || 6, C.results.mood);
       drawTrajectories(pIos, 'circle', 7, C.results.ios);
       drawMoments(pMom, C.results.caption);   // the bar chart names only what it shows (no line legend)
       // each chart arrives once, the first time it is on the stage
@@ -492,21 +616,21 @@
     var el = sections.sheet;
     var box = h('div', { class: 'sheet-wrap' });
     var save = h('button', { type: 'button', class: 'btn sheet-save', 'data-act': 'save-png', text: C.sheet.save });
-    save.addEventListener('click', function () { MT.saveSheetPng(sheetLines()); });
+    save.addEventListener('click', function () { saveStageSheet(sheetLines()); });
+    window.__mtSheetCanvas = function () { return stageSheetCanvas(sheetLines()); };   // tests / proof: the saved picture
     el.appendChild(box);
-    if (!EMBED) el.appendChild(save);
+    if (!EMBED) { if (header) header.insertBefore(save, header.querySelector('.screen-nav')); else el.appendChild(save); }   // operator only: in the chrome, never in the picture
     var arrivedSheet = false;
     return { render: function () {
       var lines = sheetLines(), key = JSON.stringify(lines);
-      if (key !== this.key) { this.key = key; box.textContent = ''; box.appendChild(EMBED ? stageSheet(lines) : MT.sheetCard(lines)); }
+      if (key !== this.key) { this.key = key; box.textContent = ''; box.appendChild(stageSheet(lines)); }
       fitSheet();
-      if (EMBED && !arrivedSheet && !sections.sheet.hidden && lines.length) { arrivedSheet = true; sheetArrive(box.firstChild); }
+      if (!arrivedSheet && !sections.sheet.hidden && lines.length) { arrivedSheet = true; sheetArrive(box.firstChild); }
     }, resize: function () { fitSheet(); } };
     function fitSheet() {
       var card = box.firstChild; if (!card || sections.sheet.hidden) return;
-      if (!EMBED) { MT.fit(card, parseFloat(getComputedStyle(box).fontSize) || 24, 6, box); return; }
-      // on the stage: lines from 52 px down to 40 px (never smaller), until the sheet fits its rectangle
-      var u = Math.min(window.innerWidth / 1600, window.innerHeight / 700), f = 52;
+      // lines from 52 px down to 40 px (never smaller), until the sheet fits its rectangle (1600 × 700 stage px)
+      var sv = sections.sheet, u = Math.min(sv.clientWidth / 1600, sv.clientHeight / 700) || 1, f = 52;
       card.style.fontSize = (f * u) + 'px';
       card.classList.remove('is-tight');
       var over = function () { return card.scrollHeight > box.clientHeight + 1 || card.scrollWidth > box.clientWidth + 1; };
@@ -527,6 +651,60 @@
       return h('div', { class: 'ssheet' }, [h('div', { class: 'ssheet-title', text: c.title }), list,
         h('div', { class: 'ssheet-credit' }, [h('span', { text: c.credit }), h('span', { class: 'num', text: C.date })])]);
     }
+    /* the keepsake image: the same last picture (night ground, star trails, the nine lights joined above, the sheet as
+       light), drawn on a canvas so it does not depend on WebGL; 1920 × 1080 at 2× */
+    function saveStageSheet(lines) {
+      var cv = stageSheetCanvas(lines);
+      cv.toBlob(function (b) {
+        var a = h('a', { href: URL.createObjectURL(b), download: C.sheet.fileName });
+        document.body.appendChild(a); a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      }, 'image/png');
+    }
+    function stageSheetCanvas(lines) {
+      var c = C.sheet, k = 2, W = 1920, H = 1080, tk = function (n, d) { return MT.token(n) || d; };   // colours and faces from theme.css tokens
+      var cv = document.createElement('canvas'); cv.width = W * k; cv.height = H * k;
+      var g = cv.getContext('2d'); g.scale(k, k);
+      var ground = tk('--mt-stage-ground', ''), ink = tk('--mt-text', ''), amber = tk('--mt-cat-a', '');
+      var gr = g.createLinearGradient(0, 0, 0, H);
+      gr.addColorStop(0, tk('--mt-png-sky-top', '')); gr.addColorStop(0.62, tk('--mt-png-sky-mid', '')); gr.addColorStop(1, tk('--mt-png-sky-low', ''));
+      g.fillStyle = ground; g.fillRect(0, 0, W, H); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      // star trails: concentric arcs round a pole above the picture (deterministic)
+      var px = 960, py = -900, seed = 7; function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+      g.lineCap = 'round';
+      for (var i = 0; i < 420; i++) {
+        var r = 950 + rnd() * 1500, a0 = Math.PI * (0.18 + rnd() * 0.64), len = 0.02 + rnd() * 0.09;
+        var am = a0 + len / 2, mx = px + r * Math.cos(am), my = py + r * Math.sin(am), under = mx > 120 && mx < 1800 && my > 330 && my < 1010;
+        g.strokeStyle = ink; g.globalAlpha = (0.05 + rnd() * 0.22) * (under ? 0.22 : 1); g.lineWidth = 0.6 + rnd() * 1.4;   // calm under the words
+        g.beginPath(); g.arc(px, py, r, a0, a0 + len); g.stroke();
+      }
+      g.globalAlpha = 1;
+      // the nine lights joined, a wide arc above the sheet (deck I3: x 510–1410, y 120–230)
+      var pts = []; for (var j = 0; j < 9; j++) { var t = j / 8, ang = Math.PI * (1 - t); pts.push([960 + 450 * Math.cos(ang), 230 - 110 * Math.sin(ang)]); }
+      g.strokeStyle = amber; g.globalAlpha = 0.45; g.lineWidth = 1.5; g.beginPath(); pts.forEach(function (p, q) { if (q) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.stroke();
+      pts.forEach(function (p) {
+        var rg = g.createRadialGradient(p[0], p[1], 0, p[0], p[1], 26); rg.addColorStop(0, amber); rg.addColorStop(1, 'transparent');
+        g.globalAlpha = 0.8; g.fillStyle = rg; g.beginPath(); g.arc(p[0], p[1], 26, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+        g.fillStyle = amber; g.beginPath(); g.arc(p[0], p[1], 4.5, 0, Math.PI * 2); g.fill();
+      });
+      // the sheet as light, in the deck's I3 rectangle (x 160–1760, y 300–1000)
+      var fT = tk('--mt-font-sheet-title', ''), fL = tk('--mt-font-spoken', ''), fC = tk('--mt-font-text', ''), fN = tk('--mt-font-figures', '');
+      g.fillStyle = ink; g.textBaseline = 'alphabetic'; g.shadowColor = ground; g.shadowBlur = 14;
+      g.textAlign = 'center'; g.font = '700 72px ' + fT; g.fillText(c.title, 960, 300 + 80);
+      var two = lines.length > 5, rows = two ? Math.ceil(lines.length / 2) : Math.max(1, lines.length), size = 52, colW = two ? 760 : 1500;
+      var txt = lines.map(function (l) { return MT.lineText(l); });
+      if (!lines.length) txt = [c.empty];
+      function widest() { g.font = '600 ' + size + 'px ' + fL; return Math.max.apply(null, txt.map(function (t) { return g.measureText(t).width; })); }
+      while (size > 36 && widest() > colW) size -= 1;
+      var lh = Math.min(size * 1.75, (1000 - 470 - 80) / rows), y0 = 470 + size;
+      var wl = widest(), x0 = two ? 960 - (wl * 2 + 64) / 2 : 960 - wl / 2;
+      g.textAlign = 'left'; g.font = '600 ' + size + 'px ' + fL;
+      txt.forEach(function (t, q) { var col = two ? Math.floor(q / rows) : 0, row = two ? q % rows : q; g.fillText(t, x0 + col * (wl + 64), y0 + row * lh); });
+      g.textAlign = 'right'; g.font = '500 34px ' + fC; var ce = Math.min(1760, x0 + (two ? wl * 2 + 64 : wl));
+      var dw = (g.font = '500 34px ' + fN, g.measureText(C.date).width);
+      g.fillText(C.date, ce, 985); g.font = '500 34px ' + fC; g.fillText(c.credit, ce - dw - 34, 985);
+      return cv;
+    }
     function sheetArrive(sh) {
       if (!sh) return;
       anim(sh.querySelector('.ssheet-title'), [{ opacity: 0 }, { opacity: 1 }], { duration: 700 });
@@ -544,7 +722,8 @@
     var fbIn = h('input', { type: 'url', class: 'text-input', 'data-field': 'fb', placeholder: S0.fbPlaceholder, spellcheck: 'false' });
     fbIn.value = P.fb ? MT.fbForLink(P.fb) : (last && last.fb) || '';
     var baseIn = h('input', { type: 'url', class: 'text-input', 'data-field': 'base', spellcheck: 'false' });
-    baseIn.value = (last && last.base) || defaultBase();
+    baseIn.value = effBase(last && last.base);
+    var baseNote = LOCAL_PAGE ? MT.phr(h('p', { class: 'setup-note setup-local', 'data-note': 'local' }), C.stageOps.localPage) : null;
     var expIn = h('input', { type: 'number', min: '1', max: '99', class: 'text-input num', 'data-field': 'expected' });
     expIn.value = String(expected());
     function field(label, input) { return h('label', { class: 'setup-field' }, [h('span', { class: 'setup-label', text: label }), input]); }
@@ -631,12 +810,29 @@
     col2.appendChild(modList);
     if (!room) { var nr = h('p', { class: 'setup-note' }); MT.phr(nr, S.noRoom); col1.appendChild(nr); }
 
+    /* the operator's desk: the three things done before class, numbered; everything else below, secondary */
+    (function arrangeDesk() {
+      var k = Array.prototype.slice.call(col1.children), O = C.stageOps;
+      // col1 as built: h2 room, room buttons, fb, base, expected, save, links, h2 presenter, presenter form, note, warn, [no room]
+      var sec = function (n, title, kids) {
+        return h('section', { class: 'desk-sec', 'data-desk': String(n) }, [h('h2', { class: 'setup-h desk-h' }, [h('span', { class: 'desk-n num', text: String(n) }), h('span', { text: title })])].concat(kids));
+      };
+      var noRoom = k[11] || null;
+      var s1 = sec(1, O.deskRoom, [k[1], k[2], k[4], k[5], noRoom]);
+      var s2 = sec(2, O.deskLine, [k[8], k[9], k[10]]);
+      var s3 = sec(3, O.deskLinks, [k[3], baseNote, k[6]]);
+      var more = h('details', { class: 'desk-more' }, [h('summary', { class: 'desk-more-h', text: O.deskMore }), col2]);
+      more.open = true;
+      el.textContent = '';
+      el.appendChild(h('div', { class: 'desk' }, [h('div', { class: 'desk-main' }, [s1, s2, s3]), more]));
+    })();
+
     function newRoom() {
-      openRoom({ r: MT.randomId(22), k: MT.newKeyString(), fb: MT.normFb(fbIn.value) ? MT.fbForLink(MT.normFb(fbIn.value)) : '', base: baseIn.value.trim() });
+      openRoom({ r: MT.randomId(22), k: MT.newKeyString(), fb: MT.normFb(fbIn.value) ? MT.fbForLink(MT.normFb(fbIn.value)) : '', base: effBase(baseIn.value.trim()) });
     }
     function openRoom(o) {
       var fb = o.fb ? MT.normFb(o.fb) : null;
-      var rec = { r: o.r, k: o.k, fb: fb ? MT.fbForLink(fb) : '', base: o.base || baseIn.value.trim(), nt: o.nt || null, demo: !!o.demo };
+      var rec = { r: o.r, k: o.k, fb: fb ? MT.fbForLink(fb) : '', base: effBase(o.base || baseIn.value.trim()), nt: o.nt || null, demo: !!o.demo };
       store.set('mt.screen.last', rec);
       location.hash = MT.buildHash({ r: rec.r, k: rec.k, fb: rec.fb, relay: fb || rec.demo ? null : 'ntfy', nt: rec.nt, demo: rec.demo, view: 'setup' });
       location.reload();
@@ -645,7 +841,8 @@
       var e = Math.max(1, Math.min(99, Math.round(Number(expIn.value) || C.expectedDefault)));
       if (R && e !== expected()) setState({ expected: e });
       var fbNew = MT.normFb(fbIn.value);
-      var rec = { r: room, k: P.k, fb: fbNew ? MT.fbForLink(fbNew) : '', base: baseIn.value.trim(), nt: P.nt, demo: P.demo };
+      var rec = { r: room, k: P.k, fb: fbNew ? MT.fbForLink(fbNew) : '', base: effBase(baseIn.value.trim()), nt: P.nt, demo: P.demo };
+      baseIn.value = rec.base;
       if (room && (fbNew || null) !== (P.fb || null)) { openRoom(rec); return; }
       if (room) store.set('mt.screen.last', rec);
       renderLinks();
@@ -672,6 +869,8 @@
     return { render: function (c) {
       var stt = R ? R.status : null;
       plWarn.hidden = !!presenterLine();
+      if (document.activeElement !== plIn.input && !plIn.input.value && presenterLine()) plIn.input.value = presenterLine().blank;   // the field shows the line the room has
+      var dsec = plWarn.closest && plWarn.closest('.desk-sec'); if (dsec) dsec.classList.toggle('is-empty', !presenterLine());
       plWarn.classList.toggle('is-urgent', !presenterLine() && !!(st().song && st().song.status));
       relayLine.textContent = mode + ' · ' + statusText();
       secLine.textContent = S.secure + ' : ' + (cryptoOk && window.isSecureContext ? S.yes : S.no);
@@ -701,11 +900,17 @@
     } };
   })();
 
+  /* LINK GUARD: phone links are only ever made for an http(s) site. From file: (or any non-http origin) with no saved
+     http(s) base, the base is the site's own public address (one constant, MT_PUBLIC_BASE); a saved non-http base is ignored. */
+  // (MT_PUBLIC_BASE and LOCAL_PAGE are declared at the top of this file: the setup view reads them while it is built)
+  function isHttp(u) { return /^https?:\/\/[^\/\s]+/i.test(String(u || '')); }
   function defaultBase() {
+    if (LOCAL_PAGE) return MT_PUBLIC_BASE;
     var u = location.href.replace(/#.*$/, '').replace(/\?.*$/, '');
     return u.replace(/[^\/]*$/, '');
   }
-  function linkBase() { var l = store.get('mt.screen.last', null); var b = (l && l.r === room && l.base) || defaultBase(); return /\/$/.test(b) ? b : b + '/'; }
+  function effBase(b) { b = isHttp(b) ? String(b).trim() : defaultBase(); return /\/$/.test(b) ? b : b + '/'; }
+  function linkBase() { var l = store.get('mt.screen.last', null); return effBase(l && l.r === room ? l.base : null); }
   function linkParams(extra) {
     var o = { r: room, k: P.k, fb: P.fb ? MT.fbForLink(P.fb) : null, relay: !P.fb && !P.demo ? 'ntfy' : null, nt: P.nt || null, demo: P.demo };
     for (var k in extra) o[k] = extra[k];
@@ -727,9 +932,35 @@
   }
 
   /* ---------------- view switching / rendering ---------------- */
+  /* DEMO ONLY (P.demo): whatever view is shown — after a jump, a reload or a tab — the nine demo phones have answered
+     what it needs. Walking the steps in order keeps the live arrival (DemoAuto, 0/9 … 9/9); this only fills what is
+     still missing: at once when the room's step is already there (nothing else will come), else after the arrival. */
+  var DEMO_NEED = { checkin: 'checkin', songs: 'checkin', vote: 'vote', write: 'write', conductor: 'write', results: 'after', moments: 'after', sheet: 'after' };
+  var demoTimer = null;
+  function demoEnsure(v, now) {
+    if (!P.demo || !R || !DEMO_NEED[v]) return;
+    var need = DEMO_NEED[v], ni = MT.stepIndex(need);
+    function fill() {
+      if (!R || !DEMO_NEED[view]) return;
+      need = DEMO_NEED[view]; ni = MT.stepIndex(need);
+      // only a view that would be EMPTY is filled: if any phone has already answered at this level, the room is
+      // being walked (or a test drives it) and nothing is added
+      var lvl = Object.keys(MT.demoDoc(0, need)).length;
+      if (Object.keys(data.p).some(function (k) { return Object.keys(data.p[k] || {}).length >= lvl; })) return;
+      for (var i = 0; i < MT.DEMO_N; i++) {
+        var pid = MT.demoPid(i), doc = MT.demoDoc(i, need), cur = data.p[pid];
+        if (cur && Object.keys(cur).length >= Object.keys(doc).length) continue;   // never downgrade answers
+        R.put('/p/' + pid, doc);
+      }
+      if (ni >= MT.stepIndex('write') && !presenterLine()) setState({ presenter: MT.demoPresenterLine() });
+    }
+    clearTimeout(demoTimer);
+    if (now === true || (now !== false && MT.stepIndex(st().step || 'idle') >= ni)) fill(); else demoTimer = setTimeout(fill, 2600);
+  }
   function setView(v) {
     if (VIEWS.indexOf(v) < 0) return;
     view = v;
+    demoEnsure(v);
     VIEWS.forEach(function (k) { sections[k].hidden = k !== v; if (navBtns[k]) navBtns[k].setAttribute('aria-current', k === v ? 'true' : 'false'); });
     document.body.setAttribute('data-view', v);
     if (v === 'conductor' || v === 'sheet') orderedLines(true);
@@ -742,6 +973,7 @@
     VIEWS.forEach(function (k) { if (!sections[k].hidden && V[k]) V[k].render(c); });
     if (statusEl) { statusEl.textContent = statusText() + ' · ' + MT.fmt(C.screen.joined, { n: c.joined }); statusEl.setAttribute('data-connected', R && R.status.connected ? '1' : '0'); }
     document.body.setAttribute('data-step', st().step || 'idle');
+    if (Sky) { Sky.update(); Sky.people(c); }
     var stat = { type: 'status', connected: !!(R && (R.status.connected || mode === 'demo')), joined: c.joined, counts: { checkin: c.checkin, vote: c.vote, line: c.line, t3: c.t3 } };
     var js = JSON.stringify(stat);
     if (js !== lastStatus) { lastStatus = js; post(stat); }
@@ -758,7 +990,7 @@
       var d = x.d, v = d.vote;
       if (v && (v.strong || v.weak)) { voters++; if (v.strong >= 1 && v.strong <= 7) A[v.strong - 1]++; if (v.weak >= 1 && v.weak <= 7) B[v.weak - 1]++; }
       if (d.moment && moments.hasOwnProperty(d.moment)) moments[d.moment]++;
-      var m = [d.checkin && d.checkin.face, d.t2 && d.t2.face, d.t3 && d.t3.face].map(function (q) { return num(q, 5); });
+      var m = [d.checkin && d.checkin.face, d.t2 && d.t2.face, d.t3 && d.t3.face].map(function (q) { return num(q, C.MOOD_LEVELS || 6); });
       var o = [d.checkin && d.checkin.circle, d.t2 && d.t2.circle, d.t3 && d.t3.circle].map(function (q) { return num(q, 7); });
       if (m.some(function (q) { return q !== null; })) mood.push(m);
       if (o.some(function (q) { return q !== null; })) ios.push(o);
@@ -908,6 +1140,7 @@
     // apply state changes requested before the relay was ready (e.g. a deck "show" right after "ready")
     R.decode().then(function () {
       var q = queuedPatches; queuedPatches = []; q.forEach(function (pt) { setState(pt); });
+      demoEnsure(view, false);   // a reload in demo mode lands on a view with its data (after the live arrival had its chance)
       var stored = store.get(PL_KEY, null);
       if (stored && stored.blank && !(st().presenter && st().presenter.blank)) setState({ presenter: stored });
     });

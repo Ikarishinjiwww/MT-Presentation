@@ -43,8 +43,11 @@ window.MT_CONTENT = {
   mood: {
     q: { ja: 'いまの気分に|近い顔を|選んでください', zh: '请选择最接近你现在心情的表情' },
     qAgain: { ja: 'いまの気分', zh: '现在的心情' },
-    labels: ['とても低い', '低い', 'ふつう', 'よい', 'とてもよい']
+    /* six levels, index = face - 1 (0 = unhappiest); shown left to right from the happiest (6) to the unhappiest (1) */
+    labels: ['とても沈んでいる', '沈んでいる', 'すこし沈んでいる', 'すこし明るい', '明るい', 'とても明るい'],
+    labelsZh: ['非常低落', '低落', '有点低落', '有点明朗', '明朗', '非常明朗']
   },
+  MOOD_LEVELS: 6,
   ios: {
     q: { ja: 'いまの『わたし』と|『このクラス』の関係を、|いちばんよく表している図を|選んでください', zh: '请选出最能表示现在的“我”和“这个班”之间关系的一幅图' },
     qAgain: { ja: 'いまの『わたし』と|『このクラス』', zh: '现在的“我”和“这个班”' },
@@ -143,6 +146,17 @@ window.MT_CONTENT = {
     thanks: { ja: 'ありがとうございました', zh: '谢谢大家' }
   },
 
+  /* ---------- stage operator strings (tool-stage agent's block; standalone chrome, setup desk, link guard) ---------- */
+  stageOps: {
+    localPage: 'このページはパソコン内のファイルから開いています。スマホ用のリンクとQRは公開サイトのアドレスで作ります。',
+    deskRoom: 'ルーム',
+    deskLine: 'わたしの一行',
+    deskLinks: 'リンク',
+    deskMore: 'そのほか（進行・行の管理・書き出し）',
+    lineEmpty: 'まだ入っていません',
+    now: 'いま'
+  },
+
   /* ---------- screen ---------- */
   screen: {
     joinInstr: 'カメラで|読み取ってください',
@@ -177,7 +191,7 @@ window.MT_CONTENT = {
     refrain: 'みんな なにかが ある',
     refrainLabel: 'サビ',
     quiet: '小さく',
-    presenter: '発表者',
+    presenter: 'えき',
     seatsInfo: '席 {n}',
     intro: 'イントロ',
     countIn: ['1', '2', '3', '4'],
@@ -333,37 +347,37 @@ window.MT_CONTENT = {
                    '比べる相手（同じ時間、別のことをしたグループ）がいないので、線が動いても“音楽の効果”とは言えません。“音楽は効く”と聞いたら ― 何と比べて？',
                    '今日の一曲は、歌詞カードの書き方（どの行も同じ言葉で始め、空いたところだけを自分の言葉で埋める）を借りて作りました。'],
       list: ['@ios_source'] },
-    { heading: '文献',
+    { heading: '文献', refs: true,   /* = refs/refs_talk.json (same list and order as the phone and the stage; *…* = italics) */
       paragraphs: [],
       list: [
-        'American Music Therapy Association, & Certification Board for Music Therapists. (2021). Scope of music therapy practice. https://www.cbmt.org/wp-content/uploads/2021/09/AMTA-CBMT_Scope-of-Music-Therapy-Practice-091721.pdf',
-        'Aron, A., Aron, E. N., & Smollan, D. (1992). Inclusion of Other in the Self Scale and the structure of interpersonal closeness. Journal of Personality and Social Psychology, 63(4), 596–612. https://doi.org/10.1037/0022-3514.63.4.596',
-        'Baird, A., & Samson, S. (2009). Memory for music in Alzheimer’s disease: Unforgettable? Neuropsychology Review, 19(1), 85–101. https://doi.org/10.1007/s11065-009-9085-2',
-        'Baker, F., Wigram, T., Stott, D., & McFerran, K. (2008). Therapeutic songwriting in music therapy: Part I: Who are the therapists, who are the clients, and why is songwriting used? Nordic Journal of Music Therapy, 17(2), 105–123. https://doi.org/10.1080/08098130809478203',
-        'Bradt, J., Dileo, C., Myers-Coffman, K., & Biondo, J. (2021). Music interventions for improving psychological and physical outcomes in people with cancer. Cochrane Database of Systematic Reviews, 2021(10), Article CD006911. https://doi.org/10.1002/14651858.CD006911.pub4',
-        'Bradt, J., Potvin, N., Kesslick, A., Shim, M., Radl, D., Schriver, E., Gracely, E. J., & Komarnicky-Kocher, L. T. (2015). The impact of music therapy versus music medicine on psychological outcomes and pain in cancer patients: A mixed methods study. Supportive Care in Cancer, 23(5), 1261–1271. https://doi.org/10.1007/s00520-014-2478-7',
-        'Bruscia, K. E. (2014). Defining music therapy (3rd ed.). Barcelona Publishers.',
-        'de Witte, M., Spruit, A., van Hooren, S., Moonen, X., & Stams, G.-J. (2020). Effects of music interventions on stress-related outcomes: A systematic review and two meta-analyses. Health Psychology Review, 14(2), 294–324. https://doi.org/10.1080/17437199.2019.1627897',
-        'Hole, J., Hirsch, M., Ball, E., & Meads, C. (2015). Music as an aid for postoperative recovery in adults: A systematic review and meta-analysis. The Lancet, 386(10004), 1659–1671. https://doi.org/10.1016/S0140-6736(15)60169-6',
-        'Koch, S. C., Riege, R. F. F., Tisborn, K., Biondo, J., Martin, L., & Beelmann, A. (2019). Effects of dance movement therapy and dance on health-related psychological outcomes: A meta-analysis update. Frontiers in Psychology, 10, Article 1806. https://doi.org/10.3389/fpsyg.2019.01806',
-        'Koelsch, S. (2014). Brain correlates of music-evoked emotions. Nature Reviews Neuroscience, 15(3), 170–180. https://doi.org/10.1038/nrn3666',
-        'Kwan, P., & Brodie, M. J. (2000). Early identification of refractory epilepsy. The New England Journal of Medicine, 342(5), 314–319. https://doi.org/10.1056/NEJM200002033420503',
-        'Lee, J. H. (2016). The effects of music on pain: A meta-analysis. Journal of Music Therapy, 53(4), 430–477. https://doi.org/10.1093/jmt/thw012',
-        'MacDonald, R. A. R. (2013). Music, health, and well-being: A review. International Journal of Qualitative Studies on Health and Well-being, 8(1), Article 20635. https://doi.org/10.3402/qhw.v8i0.20635',
-        'Magee, W. L., Clark, I., Tamplin, J., & Bradt, J. (2017). Music interventions for acquired brain injury. Cochrane Database of Systematic Reviews, 2017(1), Article CD006787. https://doi.org/10.1002/14651858.CD006787.pub3',
-        'Norton, A., Zipse, L., Marchina, S., & Schlaug, G. (2009). Melodic intonation therapy: Shared insights on how it is done and why it might help. Annals of the New York Academy of Sciences, 1169(1), 431–436. https://doi.org/10.1111/j.1749-6632.2009.04859.x',
-        'Pearce, E., Launay, J., & Dunbar, R. I. M. (2015). The ice-breaker effect: Singing mediates fast social bonding. Royal Society Open Science, 2(10), Article 150221. https://doi.org/10.1098/rsos.150221',
-        'Popescu, T., Stahl, B., Wiernik, B. M., Haiduk, F., Zemanek, M., Helm, H., Matzinger, T., Beisteiner, R., & Fitch, W. T. (2022). Melodic Intonation Therapy for aphasia: A multi-level meta-analysis of randomized controlled trials and individual participant data. Annals of the New York Academy of Sciences, 1516(1), 76–84. https://doi.org/10.1111/nyas.14848',
-        'Robb, S. L., Burns, D. S., Stegenga, K. A., Haut, P. R., Monahan, P. O., Meza, J., Stump, T. E., Cherven, B. O., Docherty, S. L., Hendricks-Ferguson, V. L., Kintner, E. K., Haight, A. E., Wall, D. A., & Haase, J. E. (2014). Randomized clinical trial of therapeutic music video intervention for resilience outcomes in adolescents/young adults undergoing hematopoietic stem cell transplant: A report from the Children’s Oncology Group. Cancer, 120(6), 909–917. https://doi.org/10.1002/cncr.28355',
-        'Stahl, B., Kotz, S. A., Henseler, I., Turner, R., & Geyer, S. (2011). Rhythm in disguise: Why singing may not hold the key to recovery from aphasia. Brain, 134(10), 3083–3093. https://doi.org/10.1093/brain/awr240',
-        'van der Steen, J. T., van der Wouden, J. C., Methley, A. M., Smaling, H. J. A., Vink, A. C., & Bruinsma, M. S. (2025). Music-based therapeutic interventions for people with dementia. Cochrane Database of Systematic Reviews, 2025(3), Article CD003477. https://doi.org/10.1002/14651858.CD003477.pub5',
-        'Wei, T.-T., Tian, X., Zhang, F.-Y., Qiang, W.-M., & Bai, A.-L. (2020). Music interventions for chemotherapy-induced nausea and vomiting: A systematic review and meta-analysis. Supportive Care in Cancer, 28(9), 4031–4041. https://doi.org/10.1007/s00520-020-05409-w',
-        'World Federation of Music Therapy. (2026). Definition of music therapy (2026 revised). https://www.wfmt.info/post/a-new-definition-of-music-therapy-july-2026',
-        'Zatorre, R. J., Chen, J. L., & Penhune, V. B. (2007). When the brain plays music: Auditory–motor interactions in music perception and production. Nature Reviews Neuroscience, 8(7), 547–558. https://doi.org/10.1038/nrn2152',
+        'American Music Therapy Association, & Certification Board for Music Therapists. (2021). *Scope of music therapy practice*. https://www.cbmt.org/wp-content/uploads/2021/09/AMTA-CBMT_Scope-of-Music-Therapy-Practice-091721.pdf',
+        'Aron, A., Aron, E. N., & Smollan, D. (1992). Inclusion of Other in the Self Scale and the structure of interpersonal closeness. *Journal of Personality and Social Psychology*, *63*(4), 596–612. https://doi.org/10.1037/0022-3514.63.4.596',
+        'Baird, A., & Samson, S. (2009). Memory for music in Alzheimer’s disease: Unforgettable? *Neuropsychology Review*, *19*(1), 85–101. https://doi.org/10.1007/s11065-009-9085-2',
+        'Baker, F., Wigram, T., Stott, D., & McFerran, K. (2008). Therapeutic songwriting in music therapy: Part I: Who are the therapists, who are the clients, and why is songwriting used? *Nordic Journal of Music Therapy*, *17*(2), 105–123. https://doi.org/10.1080/08098130809478203',
+        'Bradt, J., Dileo, C., Myers-Coffman, K., & Biondo, J. (2021). Music interventions for improving psychological and physical outcomes in people with cancer. *Cochrane Database of Systematic Reviews*, *2021*(10), Article CD006911. https://doi.org/10.1002/14651858.CD006911.pub4',
+        'Bradt, J., Potvin, N., Kesslick, A., Shim, M., Radl, D., Schriver, E., Gracely, E. J., & Komarnicky-Kocher, L. T. (2015). The impact of music therapy versus music medicine on psychological outcomes and pain in cancer patients: A mixed methods study. *Supportive Care in Cancer*, *23*(5), 1261–1271. https://doi.org/10.1007/s00520-014-2478-7',
+        'Bruscia, K. E. (2014). *Defining music therapy* (3rd ed.). Barcelona Publishers.',
+        'de Witte, M., Spruit, A., van Hooren, S., Moonen, X., & Stams, G.-J. (2020). Effects of music interventions on stress-related outcomes: A systematic review and two meta-analyses. *Health Psychology Review*, *14*(2), 294–324. https://doi.org/10.1080/17437199.2019.1627897',
+        'Hole, J., Hirsch, M., Ball, E., & Meads, C. (2015). Music as an aid for postoperative recovery in adults: A systematic review and meta-analysis. *The Lancet*, *386*(10004), 1659–1671. https://doi.org/10.1016/S0140-6736(15)60169-6',
+        'Koch, S. C., Riege, R. F. F., Tisborn, K., Biondo, J., Martin, L., & Beelmann, A. (2019). Effects of dance movement therapy and dance on health-related psychological outcomes: A meta-analysis update. *Frontiers in Psychology*, *10*, Article 1806. https://doi.org/10.3389/fpsyg.2019.01806',
+        'Koelsch, S. (2014). Brain correlates of music-evoked emotions. *Nature Reviews Neuroscience*, *15*(3), 170–180. https://doi.org/10.1038/nrn3666',
+        'Kwan, P., & Brodie, M. J. (2000). Early identification of refractory epilepsy. *The New England Journal of Medicine*, *342*(5), 314–319. https://doi.org/10.1056/NEJM200002033420503',
+        'Lee, J. H. (2016). The effects of music on pain: A meta-analysis. *Journal of Music Therapy*, *53*(4), 430–477. https://doi.org/10.1093/jmt/thw012',
+        'MacDonald, R. A. R. (2013). Music, health, and well-being: A review. *International Journal of Qualitative Studies on Health and Well-being*, *8*(1), Article 20635. https://doi.org/10.3402/qhw.v8i0.20635',
+        'Magee, W. L., Clark, I., Tamplin, J., & Bradt, J. (2017). Music interventions for acquired brain injury. *Cochrane Database of Systematic Reviews*, *2017*(1), Article CD006787. https://doi.org/10.1002/14651858.CD006787.pub3',
         '日本緩和医療学会緩和医療ガイドライン委員会（編）(2016). がんの補完代替療法クリニカル・エビデンス（2016年版）　金原出版',
-        '岡本 直子 (2025). 能動的ギター療法の導入――技法考案と効果の検証を踏まえて――　科学研究費助成事業 研究成果報告書（基盤研究(C) 21K00220）',
-        '岡本 直子 (2025). ウクレレセッションを用いた「ゆるやかな学生支援」モデルの構築　2024年度 実施状況報告書（基盤研究(C) 24K03595）',
-        '関 啓子・杉下 守弘 (1983). メロディックイントネーション療法によって改善のみられたBroca失語の一例　脳と神経, 35(10), 1031–1037. https://doi.org/10.11477/mf.1406205206'
+        'Norton, A., Zipse, L., Marchina, S., & Schlaug, G. (2009). Melodic intonation therapy: Shared insights on how it is done and why it might help. *Annals of the New York Academy of Sciences*, *1169*(1), 431–436. https://doi.org/10.1111/j.1749-6632.2009.04859.x',
+        '岡本 直子 (2025a). 能動的ギター療法の導入――技法考案と効果の検証を踏まえて――　科学研究費助成事業 研究成果報告書（基盤研究(C) 21K00220）',
+        '岡本 直子 (2025b). ウクレレセッションを用いた「ゆるやかな学生支援」モデルの構築　2024年度 実施状況報告書（基盤研究(C) 24K03595）',
+        'Pearce, E., Launay, J., & Dunbar, R. I. M. (2015). The ice-breaker effect: Singing mediates fast social bonding. *Royal Society Open Science*, *2*(10), Article 150221. https://doi.org/10.1098/rsos.150221',
+        'Popescu, T., Stahl, B., Wiernik, B. M., Haiduk, F., Zemanek, M., Helm, H., Matzinger, T., Beisteiner, R., & Fitch, W. T. (2022). Melodic Intonation Therapy for aphasia: A multi-level meta-analysis of randomized controlled trials and individual participant data. *Annals of the New York Academy of Sciences*, *1516*(1), 76–84. https://doi.org/10.1111/nyas.14848',
+        'Robb, S. L., Burns, D. S., Stegenga, K. A., Haut, P. R., Monahan, P. O., Meza, J., Stump, T. E., Cherven, B. O., Docherty, S. L., Hendricks-Ferguson, V. L., Kintner, E. K., Haight, A. E., Wall, D. A., & Haase, J. E. (2014). Randomized clinical trial of therapeutic music video intervention for resilience outcomes in adolescents/young adults undergoing hematopoietic stem cell transplant: A report from the Children’s Oncology Group. *Cancer*, *120*(6), 909–917. https://doi.org/10.1002/cncr.28355',
+        '関 啓子・杉下 守弘 (1983). メロディックイントネーション療法によって改善のみられたBroca失語の一例　脳と神経, *35*(10), 1031–1037. https://doi.org/10.11477/mf.1406205206',
+        'Stahl, B., Kotz, S. A., Henseler, I., Turner, R., & Geyer, S. (2011). Rhythm in disguise: Why singing may not hold the key to recovery from aphasia. *Brain*, *134*(10), 3083–3093. https://doi.org/10.1093/brain/awr240',
+        'van der Steen, J. T., van der Wouden, J. C., Methley, A. M., Smaling, H. J. A., Vink, A. C., & Bruinsma, M. S. (2025). Music-based therapeutic interventions for people with dementia. *Cochrane Database of Systematic Reviews*, *2025*(3), Article CD003477. https://doi.org/10.1002/14651858.CD003477.pub5',
+        'Wei, T.-T., Tian, X., Zhang, F.-Y., Qiang, W.-M., & Bai, A.-L. (2020). Music interventions for chemotherapy-induced nausea and vomiting: A systematic review and meta-analysis. *Supportive Care in Cancer*, *28*(9), 4031–4041. https://doi.org/10.1007/s00520-020-05409-w',
+        'World Federation of Music Therapy. (2026). *Definition of music therapy (2026 revised)*. https://www.wfmt.info/post/a-new-definition-of-music-therapy-july-2026',
+        'Zatorre, R. J., Chen, J. L., & Penhune, V. B. (2007). When the brain plays music: Auditory–motor interactions in music perception and production. *Nature Reviews Neuroscience*, *8*(7), 547–558. https://doi.org/10.1038/nrn2152'
       ] }
   ]
 };

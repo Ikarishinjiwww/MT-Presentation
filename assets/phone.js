@@ -68,7 +68,8 @@
     return { el: g, set: set, get: function () { return cur; } };
   }
   function faceGroup(val, onChange) {
-    return radioGroup({ cls: 'faces', value: val, onChange: onChange, items: [0, 1, 2, 3, 4].map(function (i) {
+    var n = C.MOOD_LEVELS || 6, order = []; for (var k = n - 1; k >= 0; k--) order.push(k);   // happiest at the left
+    return radioGroup({ cls: 'faces', value: val, onChange: onChange, items: order.map(function (i) {
       return { value: i + 1, aria: C.mood.labels[i], render: function () { return MT.face(i); } };
     }) });
   }

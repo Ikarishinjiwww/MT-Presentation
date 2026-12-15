@@ -399,3 +399,16 @@ body.companion .cp-form .q .ja, body.companion .cp-form .q .zh, .cp-pair .zh, .c
 .cp-marks .zh { display: block; font-size: 15px; color: var(--mt-c-muted); }
 .cp-val .zh { flex-basis: 100%; font-size: 15px; color: var(--mt-c-muted); }
 .cp-refs-m { padding-bottom: 24px; }
+
+/* ---------- the six faces: happiest at the left, each in its own light ---------- */
+.phone .faces { grid-template-columns: repeat(6, minmax(0, 1fr)); }   /* six in one row (classic page too) */
+body.companion .cp-form .faces { gap: 2px; }
+body.companion .cp-form .faces .choice { min-width: 44px; min-height: 52px; padding: 3px; }
+body.companion .cp-form .faces .face-svg { max-width: 46px; margin: 0 auto; }
+/* rest strength: the face's own colour, the glow at a whisper; chosen: full glow plus the usual selection star */
+.mood-face { filter: none; }   /* at rest the face keeps its full line (all six equally choosable); selection adds the glow */
+body.companion .cp-form .choice .mood-face .mood-stroke { stroke: currentColor; stroke-width: 1.4; }
+body.companion .cp-form .choice.is-selected .mood-face { opacity: 1; filter: var(--face-glow); }
+body.companion .cp-form .choice.is-selected .mood-face .mood-stroke { stroke: currentColor; stroke-width: 2; }
+body.companion .cp-form .choice.is-selected .mood-face .mood-fill { fill: currentColor; }
+.choice.is-selected .mood-face { opacity: 1; filter: var(--face-glow); }

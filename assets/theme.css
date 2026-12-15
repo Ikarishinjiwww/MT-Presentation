@@ -4,6 +4,7 @@
    amber = ours / lit / now, teal = the second category and the mean, coral = marks and the response cue.
    Stage faces come from assets/fonts/fonts.css (loaded by screen.html only); phones use system fonts. */
 :root {
+  /* stage tokens below use --vm / --k from app.css (structure): 1vmin of the stage box */
   /* colours */
   --mt-page: #120d1a;            /* page background (phone, standalone screen) */
   --mt-page-sky: radial-gradient(120% 60% at 50% -10%, #2a1d3d 0%, #171021 45%, #110c18 100%);  /* phone ground */
@@ -24,7 +25,13 @@
   --mt-attention-bg: rgba(240, 138, 120, 0.14);
   --mt-beat-off: rgba(244, 239, 230, 0.28);
   --mt-beat-on: #f1b968;
-  --mt-paper: #f2e9d8;           /* lyric card paper */
+  --mt-paper: #f2e9d8;
+  --mt-stage-ground: #07060d;
+  --mt-png-sky-top: #0d0b1c;      /* the saved sheet image: the I3 sky, top → horizon */
+  --mt-png-sky-mid: #1b1424;
+  --mt-png-sky-low: #3a2526;    /* the deck's ground (world-theme.css --ground): standalone screen under / instead of the sky */
+  --mt-chrome-wash: linear-gradient(180deg, rgba(7, 6, 13, 0.78) 0%, rgba(7, 6, 13, 0.42) 70%, rgba(7, 6, 13, 0) 100%);
+  --mt-desk-veil: radial-gradient(120% 90% at 50% 30%, rgba(7, 6, 13, 0.86) 0%, rgba(7, 6, 13, 0.74) 60%, rgba(7, 6, 13, 0.6) 100%);           /* lyric card paper */
   --mt-ink: #2b2231;             /* lyric card ink */
   --mt-qr-fg: #000000;
   --mt-qr-bg: #ffffff;
@@ -76,15 +83,15 @@
   --mt-fs-xl: 28px;
   --mt-fs-zh-ratio: 0.8;         /* Chinese sub-label size relative to its Japanese label */
   /* type scale (screen; vmin of the box: in the 1680×920 stage iframe 1vmin = 9.2px, so 3.3vmin ≈ 30px) */
-  --mt-sfs-sm: 3.5vmin;          /* ≈ 32px — the floor */
-  --mt-sfs-base: 4.2vmin;        /* ≈ 39px */
-  --mt-sfs-lg: 5.4vmin;          /* ≈ 50px */
-  --mt-sfs-xl: 8.4vmin;          /* ≈ 77px */
-  --mt-sfs-count: 13vmin;        /* ≈ 120px */
-  --mt-sfs-hero: 27vmin;         /* ≈ 250px: the join count */
-  --mt-sfs-figure: 6.2vmin;      /* ≈ 57px: vote counts, moment counts */
-  --mt-sfs-cue: 15vmin;          /* ≈ 138px: "aru aru!" */
-  --mt-sfs-line-max: 17.5vmin;   /* ≈ 161px: upper bound for the conductor line (auto-fit shrinks it) */
+  --mt-sfs-sm: calc(var(--vm) * 3.5);          /* ≈ 32px — the floor */
+  --mt-sfs-base: calc(var(--vm) * 4.2);        /* ≈ 39px */
+  --mt-sfs-lg: calc(var(--vm) * 5.4);          /* ≈ 50px */
+  --mt-sfs-xl: calc(var(--vm) * 8.4);          /* ≈ 77px */
+  --mt-sfs-count: calc(var(--vm) * 13);        /* ≈ 120px */
+  --mt-sfs-hero: calc(var(--vm) * 27);         /* ≈ 250px: the join count */
+  --mt-sfs-figure: calc(var(--vm) * 6.2);      /* ≈ 57px: vote counts, moment counts */
+  --mt-sfs-cue: calc(var(--vm) * 15);          /* ≈ 138px: "aru aru!" */
+  --mt-sfs-line-max: calc(var(--vm) * 17.5);   /* ≈ 161px: upper bound for the conductor line (auto-fit shrinks it) */
 
   /* shape */
   --mt-radius: 14px;
@@ -101,9 +108,9 @@
   --mt-space-4: 18px;
   --mt-space-5: 28px;
   --mt-space-6: 40px;
-  --mt-sspace-1: 1.2vmin;        /* screen spacing */
-  --mt-sspace-2: 2.4vmin;
-  --mt-sspace-3: 4vmin;
+  --mt-sspace-1: calc(var(--vm) * 1.2);        /* screen spacing */
+  --mt-sspace-2: calc(var(--vm) * 2.4);
+  --mt-sspace-3: calc(var(--vm) * 4);
 
   /* motion */
   --mt-dur-fast: 140ms;
@@ -132,8 +139,8 @@ body.screen {
   --mt-fs-zh-ratio: 0.84;
   --mt-weight-strong: 700;
 }
-/* stage inside the deck: over a bright, moving sky — secondary ink close to full, a darker halo under every word */
-body.screen.embed {
+/* the stage (inside the deck and standalone, one design): over a bright, moving sky — secondary ink close to full, a darker halo under every word */
+body.screen {
   --mt-text-secondary: rgba(244, 239, 230, 0.90);
   --mt-text-muted: rgba(244, 239, 230, 0.80);
   --mt-halo-stage: 0 0 2px rgba(14, 9, 20, 0.75), 0 0 10px rgba(14, 9, 20, 0.55), 0 0 24px rgba(14, 9, 20, 0.35);
@@ -196,3 +203,23 @@ body.handout-page {
   --mt-c-ease: cubic-bezier(.2, .7, .2, 1);
 }
 @media (prefers-reduced-motion: reduce) { :root { --mt-c-dur-ring: 0ms; --mt-c-dur-in: 0ms; --mt-c-dur-fast: 0ms; --mt-c-dur-focus: 0ms; --mt-c-dur-gather: 0ms; --mt-c-dur-spring: 0ms; --mt-c-dur-glyph: 0ms; } }
+
+/* ===== mood lights (six faces; owner: companion; consumed by phone, companion and stage) — BEGIN =====
+   One light that changes temperature: 6 warm amber and brightest … 1 blue-grey and dimmest.
+   Relative luminance falls monotonically: .69 .60 .52 .46 .40 .35, so the order survives greyscale; the floor keeps every face
+   ≥ 4.5:1 on the darkest and the lightest phone ground (B and H skies, classic page). Cooler = hue and a weaker glow. */
+:root {
+  --mt-mood-6: #ffd27a;
+  --mt-mood-5: #e7c791;
+  --mt-mood-4: #c5beaf;
+  --mt-mood-3: #acb5c4;
+  --mt-mood-2: #99aacf;
+  --mt-mood-1: #8ca0cd;
+  --mt-mood-glow-6: drop-shadow(0 0 3px rgba(255, 210, 122, .85)) drop-shadow(0 0 9px rgba(255, 196, 98, .45));
+  --mt-mood-glow-5: drop-shadow(0 0 3px rgba(231, 199, 145, .6)) drop-shadow(0 0 6px rgba(231, 199, 145, .25));
+  --mt-mood-glow-4: drop-shadow(0 0 2.5px rgba(197, 190, 175, .45));
+  --mt-mood-glow-3: drop-shadow(0 0 2px rgba(172, 181, 196, .32));
+  --mt-mood-glow-2: drop-shadow(0 0 1.5px rgba(153, 170, 207, .2));
+  --mt-mood-glow-1: drop-shadow(0 0 1px rgba(140, 160, 205, .1));
+}
+/* ===== mood lights — END ===== */

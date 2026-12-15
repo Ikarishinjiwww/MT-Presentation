@@ -11,18 +11,18 @@
   MT.demoDoc = function (i, step) {
     var r = rnd('demo' + i), d = C().DEMO, si = MT.stepIndex(step);
     var doc = { joined: Date.now() - 600000 + i * 1000 };
-    var f1 = pick(r, 2, 4), c1 = pick(r, 2, 5);
+    var f1 = pick(r, 2, 5), c1 = pick(r, 2, 5);   // mood 1..6 (6 = happiest)
     if (si >= 1) doc.checkin = { face: f1, circle: c1, song: d.songs[i % d.songs.length] };
     if (si >= 2) {
       var a = pick(r, 1, 7), b = pick(r, 1, 7); if (b === a) b = a % 7 + 1;
       doc.vote = { strong: a, weak: b };
     }
     if (si >= 3) {
-      doc.t2 = { face: Math.min(5, f1 + pick(r, -1, 1)), circle: Math.min(7, c1 + pick(r, 0, 1)) };
+      doc.t2 = { face: Math.max(1, Math.min(6, f1 + pick(r, -1, 1))), circle: Math.min(7, c1 + pick(r, 0, 1)) };
       doc.line = { blank: d.blanks[i % d.blanks.length], verb: C().line.verbs[(d.iru || []).indexOf(i % d.blanks.length) >= 0 ? 1 : 0] };   // the verb each sample needs
     }
     if (si >= 5) {
-      doc.t3 = { face: Math.min(5, doc.t2.face + pick(r, 0, 1)), circle: Math.min(7, doc.t2.circle + pick(r, 0, 2)) };
+      doc.t3 = { face: Math.min(6, doc.t2.face + pick(r, 0, 2)), circle: Math.min(7, doc.t2.circle + pick(r, 0, 2)) };
       doc.moment = C().moment.options[pick(r, 0, C().moment.options.length - 1)].id;
     }
     doc.ts = Date.now();
