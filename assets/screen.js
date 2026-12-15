@@ -220,6 +220,15 @@
     if (!(p && p.blank)) p = store.get(PL_KEY, null);
     return p && typeof p.blank === 'string' && p.blank ? { blank: MT.cleanText(p.blank, C.line.max), verb: p.verb === C.line.verbs[1] ? C.line.verbs[1] : C.line.verbs[0] } : null;
   }
+  /* A setup page (never the deck's embed: that one has its own storage and reads the line from the room) puts the
+     presenter's line back whenever the room has none while this machine has one: right after the clear-all-data button, and
+     if another screen wrote its state from before the line arrived (two screens write whole states; last one wins). */
+  var roomReady = false, keepTimer = null;
+  function keepPresenter() {
+    if (EMBED || !R || !roomReady || !R.status.lastEventAt) return;   // only once the room itself has been heard from: never on the local mirror alone
+    var stored = store.get(PL_KEY, null), rs = R.remote && R.remote.state;   // the room as last heard (our own not-yet-confirmed writes do not count)
+    if (stored && typeof stored.blank === 'string' && stored.blank && !(rs && rs.presenter && rs.presenter.blank) && !R.isPending('/state')) setState({ presenter: stored });
+  }
   /* encrypted state must stay under the database rule (c < 6000 characters) */
   var encU = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
   function stateChars(o) { var n = encU ? encU.encode(JSON.stringify(o)).length : JSON.stringify(o).length * 3; return Math.ceil((n + 28) / 3) * 4; }
@@ -779,7 +788,12 @@
         clearBox.hidden = true;
         R.put('', null);
         store.del(orderKey()); store.del('mt.arrive.' + room);
-        clearOut.textContent = S.cleared;
+        // the presenter's own line is part of the setup, not of the audience's answers: it goes straight back into
+        // the emptied room. (It lives on this machine; the deck's embedded screen has its own storage and can only
+        // read it from the room, so without this the line was silently gone until this page was reloaded.)
+        var keep = store.get(PL_KEY, null), kept = !!(keep && typeof keep.blank === 'string' && keep.blank);
+        if (kept) setState({ presenter: keep });
+        clearOut.textContent = kept ? S.clearedKept : S.cleared;
       }, 'btn-primary'),
       btn('clear-no', S.clearNo, function () { clearBox.hidden = true; })
     ]));
@@ -957,6 +971,19 @@
     clearTimeout(demoTimer);
     if (now === true || (now !== false && MT.stepIndex(st().step || 'idle') >= ni)) fill(); else demoTimer = setTimeout(fill, 2600);
   }
+  /* DEMO ONLY: the deck draws the class as nine lights from the check-in count. After a jump straight to a beat past
+     section B no check-in view was ever shown, so demoEnsure had nothing to fill and the sky stayed without them until
+     a tool view came up. The talk being past B is enough: the nine demo phones have checked in (only when nobody has
+     answered yet: never over a walk, never in a real room). Called with the beat from setPos, and once without when
+     the room is ready (the deck's first pos arrives before that). */
+  var demoBeat = '';
+  function demoPast(beat) {
+    if (beat) demoBeat = beat;
+    if (!P.demo || !R || !(demoBeat.charAt(0) >= 'C')) return;
+    var lvl = Object.keys(MT.demoDoc(0, 'checkin')).length;
+    if (Object.keys(data.p).some(function (k) { return Object.keys(data.p[k] || {}).length >= lvl; })) return;
+    for (var i = 0; i < MT.DEMO_N; i++) R.put('/p/' + MT.demoPid(i), MT.demoDoc(i, 'checkin'));
+  }
   function setView(v) {
     if (VIEWS.indexOf(v) < 0) return;
     view = v;
@@ -995,7 +1022,7 @@
       if (m.some(function (q) { return q !== null; })) mood.push(m);
       if (o.some(function (q) { return q !== null; })) ios.push(o);
     });
-    return { type: 'data', n: expected(), joined: c.joined, songs: songTitles(), votes: { a: A, b: B, voters: voters }, mood: mood, ios: ios, moments: moments, lines: c.line + (presenterLine() && !hiddenSet().presenter ? 1 : 0) };   // lines = lines in the song (the presenter's included), as before
+    return { type: 'data', n: expected(), joined: c.joined, songs: songTitles(), votes: { a: A, b: B, voters: voters }, mood: mood, ios: ios, moments: moments, lines: c.line + (presenterLine() && !hiddenSet().presenter ? 1 : 0), presenter: !!(presenterLine() && !hiddenSet().presenter) };   // lines = lines in the song (the presenter's included), as before
   }
   /* ---------- public aggregate for the phones (state.agg): counts always; class results only once the stage has shown them ---------- */
   function aggregate() {
@@ -1026,6 +1053,7 @@
   function setPos(d) {
     if (!d || typeof d.beat !== 'string' || !/^[A-I]\d\.\d+$/.test(d.beat)) return;
     posNext = { beat: d.beat, n: typeof d.n === 'number' ? d.n : beatN(d.beat) };
+    demoPast(d.beat);
     if (posTimer) return;
     posTimer = setTimeout(function () {
       posTimer = null;
@@ -1125,6 +1153,7 @@
         if (v.state && v.state.seq > maxSeq) maxSeq = v.state.seq;
         if (v.state && v.state.tempo && v.state.tempo !== cond.bpm && v.state.tempo !== cond.pendingBpm) cond.setTempo(v.state.tempo);
         if (demoAuto && demoAuto.onState) demoAuto.onState(v.state);
+        if (roomReady && !EMBED) { clearTimeout(keepTimer); keepTimer = setTimeout(keepPresenter, 700); }   // once things have settled
         // keep the phones' lyric sheet in sync while on sheet/end
         if (v.state && MT.stepIndex(v.state.step) >= MT.stepIndex('sheet')) {
           var sl = sheetLines();
@@ -1141,8 +1170,12 @@
     R.decode().then(function () {
       var q = queuedPatches; queuedPatches = []; q.forEach(function (pt) { setState(pt); });
       demoEnsure(view, false);   // a reload in demo mode lands on a view with its data (after the live arrival had its chance)
-      var stored = store.get(PL_KEY, null);
-      if (stored && stored.blank && !(st().presenter && st().presenter.blank)) setState({ presenter: stored });
+      demoPast();                // … and past section B the class has checked in, whatever view is (not) up
+      // The presenter's line is put (back) into the room by keepPresenter, and only once the room itself has been
+      // heard from. It used to be written right here, from the local mirror: with a stale mirror that wrote a whole
+      // stale state (lower seq) over whatever the deck's screen had written since.
+      roomReady = true;
+      clearTimeout(keepTimer); keepTimer = setTimeout(keepPresenter, 700);
     });
     function wake() { if (document.visibilityState === 'visible') R.resync(); }
     document.addEventListener('visibilitychange', wake);

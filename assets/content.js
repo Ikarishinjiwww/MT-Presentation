@@ -283,6 +283,7 @@ window.MT_CONTENT = {
     clearYes: '消去する',
     clearNo: 'やめる',
     cleared: '消去しました',
+    clearedKept: '消去しました。わたしの一行は残しています。',
     steps: '進行（スライドなしで使うとき）',
     verdict: '判定を表示',
     unverdict: '判定を隠す',

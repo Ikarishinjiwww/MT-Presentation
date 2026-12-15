@@ -367,6 +367,7 @@
   Room.prototype.onEvent = function (kind, path, data) {
     this.raw = applyEvent(isObj(this.raw) ? this.raw : {}, kind, path, data);
     if (!isObj(this.raw)) this.raw = this.raw === null || this.raw === undefined ? {} : this.raw;
+    if (this.scope === 'room' && isObj(this.raw) && !Object.keys(this.raw).length) this.emptySeenAt = Date.now();   // the stream says: the room is empty now
     this.setStatus({ connected: true, everConnected: true, lastEventAt: Date.now() });
     this.persistMirror();
     this.decode();
@@ -450,7 +451,7 @@
     if (rel === '') this.outbox = []; // clearing the room supersedes everything queued
     else this.outbox = this.outbox.filter(function (e) { return e.path !== rel; });
     this.outbox.push({ path: rel, v: value === undefined ? null : clone(value), id: ++this.seqId });
-    if (rel === '' && value === null) { this.raw = {}; this.persistMirror(); this.remote = { state: null, p: {}, manual: {} }; }
+    if (rel === '' && value === null) { this.raw = {}; this.persistMirror(); this.remote = { state: null, p: {}, manual: {} }; this.clearPutAt = Date.now(); }
     this.saveOutbox();
     this.emit();
     this.kick();
@@ -468,7 +469,10 @@
     p.then(function () {
       self.flushing = false;
       if (e.path === '') self.echo = {};
-      self.echo[e.path] = { v: e.v, c: sentC, t: Date.now() };
+      // A room clear the stream has already confirmed (the room was reported empty after we asked for it) gets no echo:
+      // that echo only ends when the room is seen empty, so, arriving late, it would hide everything written after the
+      // clear (the next answers, the state) until it timed out.
+      if (!(e.path === '' && e.v === null && self.emptySeenAt && self.emptySeenAt >= (self.clearPutAt || 0))) self.echo[e.path] = { v: e.v, c: sentC, t: Date.now() };
       self.outbox = self.outbox.filter(function (x) { return x !== e; });
       self.attempt = 0;
       self.saveOutbox();
