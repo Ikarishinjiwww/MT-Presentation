@@ -1,90 +1,157 @@
 /* theme.css — EVERY visual decision (colours, fonts, sizes, radii, borders, spacing, motion).
-   Replace this ONE file to re-skin the tool. Neutral wireframe defaults. */
+   Replace this ONE file to re-skin the tool.
+   Skin: "night sky of light" — warm-white ink on a transparent (embed) or deep-violet ground, three lights only:
+   amber = ours / lit / now, teal = the second category and the mean, coral = marks and the response cue.
+   Stage faces come from assets/fonts/fonts.css (loaded by screen.html only); phones use system fonts. */
 :root {
   /* colours */
-  --mt-page: #ffffff;            /* page background (phone, standalone screen) */
-  --mt-surface: #f2f2f2;         /* cards, panels, inputs */
-  --mt-surface-2: #e4e4e4;       /* pressed / selected background, empty dots */
-  --mt-text: #111111;            /* primary text */
-  --mt-text-secondary: #444444;  /* secondary text, Chinese sub-labels */
-  --mt-text-muted: #6b6b6b;      /* hints, counters */
-  --mt-line: #9a9a9a;            /* 1px borders, axes, grid */
-  --mt-line-strong: #111111;     /* emphasised borders, focus ring */
-  --mt-on-strong: #ffffff;       /* text on filled (strong) elements */
-  --mt-cat-a: #111111;           /* category A (strongest evidence): filled */
-  --mt-cat-b: #111111;           /* category B (weakest evidence): outlined */
-  --mt-cat-a-fill: #111111;
+  --mt-page: #120d1a;            /* page background (phone, standalone screen) */
+  --mt-page-sky: radial-gradient(120% 60% at 50% -10%, #2a1d3d 0%, #171021 45%, #110c18 100%);  /* phone ground */
+  --mt-surface: rgba(244, 239, 230, 0.07);    /* soft fill behind touch targets, inputs */
+  --mt-surface-2: rgba(244, 239, 230, 0.13);  /* pressed / past beat */
+  --mt-text: #f4efe6;            /* warm white ink */
+  --mt-text-secondary: rgba(244, 239, 230, 0.70);
+  --mt-text-muted: rgba(244, 239, 230, 0.50);
+  --mt-line: rgba(244, 239, 230, 0.22);       /* hairlines, axes, empty rings */
+  --mt-line-strong: rgba(244, 239, 230, 0.78);
+  --mt-on-strong: #1c1424;       /* text on an amber fill */
+  --mt-cat-a: #f1b968;           /* amber: "ours / lit / now", category A */
+  --mt-cat-b: #86cfc4;           /* teal: category B, the mean */
+  --mt-cat-a-fill: #f1b968;
   --mt-cat-b-fill: transparent;
-  --mt-positive: #111111;        /* sent ✓, connected */
-  --mt-attention: #111111;       /* failed send, armed, response cue */
-  --mt-attention-bg: #e4e4e4;
-  --mt-beat-off: #e4e4e4;        /* beat light off */
-  --mt-beat-on: #111111;         /* beat light on */
-  --mt-paper: #ffffff;           /* lyric sheet paper */
-  --mt-ink: #111111;             /* lyric sheet ink */
+  --mt-positive: #86cfc4;        /* sent ✓ */
+  --mt-attention: #f08a78;       /* coral: marks, the response cue, failed send */
+  --mt-attention-bg: rgba(240, 138, 120, 0.14);
+  --mt-beat-off: rgba(244, 239, 230, 0.28);
+  --mt-beat-on: #f1b968;
+  --mt-paper: #f2e9d8;           /* lyric card paper */
+  --mt-ink: #2b2231;             /* lyric card ink */
   --mt-qr-fg: #000000;
   --mt-qr-bg: #ffffff;
-  --mt-overlay: #ffffff;         /* toast / dialog background */
-  --mt-seat-fill: #ffffff;       /* empty seat in the seat arc */
+  --mt-overlay: #1d1529;         /* toast / operator dialog */
+  --mt-seat-fill: transparent;
 
-  /* fonts */
-  --mt-font-ja: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
-  --mt-font-zh: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  /* light: halos (text-shadow / drop-shadow lists). Thin strokes with a soft halo, never neon. */
+  --mt-halo-ink: 0 0 2px rgba(14, 9, 20, 0.45), 0 0 12px rgba(244, 239, 230, 0.10);
+  --mt-halo-a: 0 0 1px rgba(14, 9, 20, 0.3), 0 0 22px rgba(241, 185, 104, 0.42);
+  --mt-halo-b: 0 0 1px rgba(14, 9, 20, 0.3), 0 0 22px rgba(134, 207, 196, 0.40);
+  --mt-halo-c: 0 0 1px rgba(14, 9, 20, 0.3), 0 0 34px rgba(240, 138, 120, 0.50);
+  --mt-glow-a: drop-shadow(0 0 6px rgba(241, 185, 104, 0.75)) drop-shadow(0 0 18px rgba(241, 185, 104, 0.35));
+  --mt-glow-b: drop-shadow(0 0 5px rgba(134, 207, 196, 0.7)) drop-shadow(0 0 14px rgba(134, 207, 196, 0.3));
+  --mt-glow-c: drop-shadow(0 0 6px rgba(240, 138, 120, 0.7));
+  --mt-glow-ink: drop-shadow(0 0 4px rgba(244, 239, 230, 0.45));
+  --mt-halo-stage: var(--mt-halo-ink);   /* redefined for the deck stage below */
+  --mt-ink-under: rgba(14, 9, 20, 0.55); /* outline under stage figures drawn in SVG */
+  --mt-glow-paper: 0 0 0 1px rgba(241, 185, 104, 0.18), 0 0 60px rgba(244, 239, 230, 0.10);
+  --mt-zone-wash: linear-gradient(90deg, transparent, rgba(244, 239, 230, 0.18) 12%, rgba(244, 239, 230, 0.18) 88%, transparent);
+  --mt-zone-wash-c: linear-gradient(90deg, transparent, rgba(240, 138, 120, 0.42) 12%, rgba(240, 138, 120, 0.42) 88%, transparent);
+
+  /* fonts (phone / handout: system faces only) */
+  --mt-font-ja: -apple-system, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
+  --mt-font-zh: "PingFang SC", "Noto Sans SC", "Microsoft YaHei", "Hiragino Sans", sans-serif;
   --mt-font-num: -apple-system, "Segoe UI", Roboto, sans-serif;
+  /* stage roles (set heikai / heikai — swap the set here and in assets/fonts/) */
+  --mt-font-display: "Literata", "Deck Maru", "Hiragino Maru Gothic ProN", "Noto Sans SC", sans-serif;   /* the line read aloud, "aru aru!", titles */
+  --mt-font-text: "Literata", "Deck Maru", "Hiragino Maru Gothic ProN", "Noto Sans SC", sans-serif;      /* running text, labels */
+  --mt-font-spoken: "Literata", "Deck Klee", "Deck Maru", "Noto Sans SC", sans-serif;                     /* quoted / spoken: song titles, verdicts, the lyric card */
+  --mt-font-words: "Deck Maru", "Hiragino Maru Gothic ProN", "Noto Sans SC", sans-serif;                 /* the audience's own words (song titles): one face, Latin included */
+  --mt-font-figures: "Literata", "Deck Maru", serif;                                          /* all figures and Latin */
+  --mt-font-sheet-title: "Deck Maru", "Hiragino Maru Gothic ProN", "Noto Sans SC", sans-serif;   /* the stage lyric sheet title */
+  --mt-font-stage-zh: "Noto Sans SC", "PingFang SC", sans-serif;
+  --mt-weight-display: 700;
+  --mt-weight-text: 500;
+  --mt-weight-spoken: 600;
+  --mt-weight-figure: 500;
   --mt-weight-normal: 400;
   --mt-weight-strong: 700;
   --mt-line-height: 1.5;
   --mt-line-height-tight: 1.2;
 
   /* type scale (phone) */
-  --mt-fs-xs: 12px;
-  --mt-fs-sm: 14px;
-  --mt-fs-base: 16px;            /* never below 16px for inputs (iOS zoom) */
-  --mt-fs-input: 16px;
-  --mt-fs-lg: 19px;
-  --mt-fs-xl: 24px;
-  --mt-fs-zh-ratio: 0.82;        /* Chinese sub-label size relative to its Japanese label */
-  /* type scale (screen; vmin-relative so it scales with the box) */
-  --mt-sfs-sm: 2.2vmin;
-  --mt-sfs-base: 3vmin;
-  --mt-sfs-lg: 4.2vmin;
-  --mt-sfs-xl: 7vmin;
-  --mt-sfs-count: 9vmin;
-  --mt-sfs-line-max: 13vmin;     /* upper bound for the conductor line (auto-fit shrinks it) */
+  --mt-fs-xs: 13px;
+  --mt-fs-sm: 15px;
+  --mt-fs-base: 17px;            /* never below 16px for inputs (iOS zoom) */
+  --mt-fs-input: 17px;
+  --mt-fs-lg: 21px;
+  --mt-fs-xl: 28px;
+  --mt-fs-zh-ratio: 0.8;         /* Chinese sub-label size relative to its Japanese label */
+  /* type scale (screen; vmin of the box: in the 1680×920 stage iframe 1vmin = 9.2px, so 3.3vmin ≈ 30px) */
+  --mt-sfs-sm: 3.5vmin;          /* ≈ 32px — the floor */
+  --mt-sfs-base: 4.2vmin;        /* ≈ 39px */
+  --mt-sfs-lg: 5.4vmin;          /* ≈ 50px */
+  --mt-sfs-xl: 8.4vmin;          /* ≈ 77px */
+  --mt-sfs-count: 13vmin;        /* ≈ 120px */
+  --mt-sfs-hero: 27vmin;         /* ≈ 250px: the join count */
+  --mt-sfs-figure: 6.2vmin;      /* ≈ 57px: vote counts, moment counts */
+  --mt-sfs-cue: 15vmin;          /* ≈ 138px: "aru aru!" */
+  --mt-sfs-line-max: 17.5vmin;   /* ≈ 161px: upper bound for the conductor line (auto-fit shrinks it) */
 
   /* shape */
-  --mt-radius: 0px;
+  --mt-radius: 14px;
   --mt-radius-chip: 0px;
+  --mt-radius-pill: 999px;
   --mt-border: 1px;
   --mt-border-strong: 2px;
-  --mt-touch: 48px;              /* minimum touch target (>= 44px) */
+  --mt-touch: 52px;              /* minimum touch target (>= 44px) */
 
   /* spacing scale */
   --mt-space-1: 4px;
   --mt-space-2: 8px;
   --mt-space-3: 12px;
-  --mt-space-4: 16px;
-  --mt-space-5: 24px;
-  --mt-space-6: 32px;
-  --mt-sspace-1: 1vmin;          /* screen spacing */
-  --mt-sspace-2: 2vmin;
-  --mt-sspace-3: 3.5vmin;
+  --mt-space-4: 18px;
+  --mt-space-5: 28px;
+  --mt-space-6: 40px;
+  --mt-sspace-1: 1.2vmin;        /* screen spacing */
+  --mt-sspace-2: 2.4vmin;
+  --mt-sspace-3: 4vmin;
 
   /* motion */
-  --mt-dur-fast: 120ms;
-  --mt-dur-base: 240ms;
-  --mt-dur-slow: 700ms;          /* reveal bars, chip fade-in */
-  --mt-ease: ease-out;
+  --mt-dur-fast: 140ms;
+  --mt-dur-base: 260ms;
+  --mt-dur-slow: 600ms;          /* reveals, words arriving (entrances finish within ~0.6 s) */
+  --mt-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   /* charts and drawings */
-  --mt-stroke-thin: 1.5;         /* participant lines (SVG user units) */
-  --mt-stroke: 2;                /* faces, circle pairs, axes */
-  --mt-stroke-bold: 3;
-  --mt-dot-r: 4;                 /* participant dots in result charts */
-  --mt-chart-opacity: 0.75;
-  --mt-sheet-stroke: 2;          /* lyric sheet border (px, also used in PNG export) */
+  --mt-stroke-thin: 1.5;         /* participant lines, strings, frets (SVG user units) */
+  --mt-stroke: 2;                /* faces, circle pairs, outlines */
+  --mt-stroke-bold: 5;           /* nut */
+  --mt-dot-r: 3;                 /* participant dots in result charts */
+  --mt-chart-opacity: 0.62;
+  --mt-sheet-stroke: 1;          /* lyric sheet border (px, also used in PNG export) */
   --mt-quiet-scale: 0.55;        /* beat lamps while one person reads (beats 1–8 of line cycles) */
   --mt-quiet-opacity: 0.45;
+  --mt-dim: 0.32;                /* the line while "aru aru!" takes the stage */
+  --mt-words-tilt: 0deg;         /* the lyric card floats */
+}
+
+/* stage: the deck faces; Chinese glosses ≥ 30 px */
+body.screen {
+  --mt-font-ja: var(--mt-font-text);
+  --mt-font-zh: var(--mt-font-stage-zh);
+  --mt-font-num: var(--mt-font-figures);
+  --mt-fs-zh-ratio: 0.84;
+  --mt-weight-strong: 700;
+}
+/* stage inside the deck: over a bright, moving sky — secondary ink close to full, a darker halo under every word */
+body.screen.embed {
+  --mt-text-secondary: rgba(244, 239, 230, 0.90);
+  --mt-text-muted: rgba(244, 239, 230, 0.80);
+  --mt-halo-stage: 0 0 2px rgba(14, 9, 20, 0.75), 0 0 10px rgba(14, 9, 20, 0.55), 0 0 24px rgba(14, 9, 20, 0.35);
+}
+/* the handout document stays a light, plain page */
+body.handout-page {
+  --mt-page: #fbf8f2;
+  --mt-page-sky: #fbf8f2;
+  --mt-surface: #f1ece2;
+  --mt-surface-2: #e6dfd2;
+  --mt-text: #221c26;
+  --mt-text-secondary: #4a4250;
+  --mt-text-muted: #6c6470;
+  --mt-line: #cfc6b8;
+  --mt-line-strong: #221c26;
+  --mt-on-strong: #ffffff;
+  --mt-cat-a: #8a5a12;
+  --mt-cat-a-fill: #221c26;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -94,3 +161,38 @@
     --mt-dur-slow: 0ms;
   }
 }
+
+/* ---------- companion (phone resume page): the star-chart language ---------- */
+:root {
+  --mt-c-ground: #07060d;
+  --mt-c-mask: #000;
+  --mt-c-mask-soft: rgba(0, 0, 0, .12);
+  --mt-c-text: #f4ede3;
+  --mt-c-text-2: rgba(244, 237, 227, .74);
+  --mt-c-muted: rgba(244, 237, 227, .56);
+  --mt-c-faint: rgba(244, 237, 227, .22);
+  --mt-c-stave: rgba(244, 237, 227, .12);
+  --mt-c-amber: #f6bd74;
+  --mt-c-amber-soft: rgba(246, 189, 116, .30);
+  --mt-c-amber-glow: rgba(246, 189, 116, .55);
+  --mt-c-teal: #8fd8cc;
+  --mt-c-teal-soft: rgba(143, 216, 204, .30);
+  --mt-c-veil: rgba(7, 6, 13, .55);
+  --mt-c-veil-strong: rgba(7, 6, 13, .9);
+  --mt-c-v-full: #f6d8a8;
+  --mt-c-v-part: #cda67c;
+  --mt-c-v-none: rgba(244, 237, 227, .42);
+  --mt-c-font-maru: "Deck Maru", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --mt-c-font-klee: "Deck Klee", "Hiragino Mincho ProN", "Noto Serif JP", serif;
+  --mt-c-font-lit: "Literata", Georgia, "Times New Roman", serif;
+  --mt-c-font-zh: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mt-c-dur-ring: 2400ms;
+  --mt-c-dur-in: 600ms;
+  --mt-c-dur-focus: 600ms;
+  --mt-c-dur-gather: 900ms;
+  --mt-c-dur-spring: 600ms;
+  --mt-c-dur-glyph: 45ms;
+  --mt-c-dur-fast: 160ms;
+  --mt-c-ease: cubic-bezier(.2, .7, .2, 1);
+}
+@media (prefers-reduced-motion: reduce) { :root { --mt-c-dur-ring: 0ms; --mt-c-dur-in: 0ms; --mt-c-dur-fast: 0ms; --mt-c-dur-focus: 0ms; --mt-c-dur-gather: 0ms; --mt-c-dur-spring: 0ms; --mt-c-dur-glyph: 0ms; } }

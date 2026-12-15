@@ -6,18 +6,18 @@
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
 <title></title>
+<link rel="stylesheet" href="assets/fonts/fonts-swap.css">
 <link rel="stylesheet" href="assets/theme.css">
 <link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/companion.css">
 </head>
-<body class="handout-page">
-<main id="handout" class="phone-main"></main>
+<body class="phone handout-page">
+<div id="app" class="phone-app"></div>
 <script src="assets/content.js"></script>
 <script src="assets/core.js"></script>
 <script src="assets/ui.js"></script>
-<script>
-MT.applyLang();
-document.title = window.MT_CONTENT.handoutTitle + ' | ' + window.MT_CONTENT.session;
-MT.renderHandout(document.getElementById('handout'));
-</script>
+<script src="assets/companion.js"></script>
+<script src="assets/companion-ui.js"></script>
+<script src="assets/handout.js"></script>
 </body>
 </html>

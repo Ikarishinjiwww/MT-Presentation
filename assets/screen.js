@@ -55,6 +55,7 @@
     var out = [];
     pdocs().forEach(function (x) { var l = x.d.line; if (l && l.blank) out.push({ id: 'p:' + x.pid, blank: l.blank, verb: l.verb, src: 'phone' }); });
     Object.keys(data.manual).sort().forEach(function (id) { var m = data.manual[id]; if (m && !m.selftest && m.blank) out.push({ id: 'm:' + id, blank: m.blank, verb: m.verb, src: 'manual' }); });
+    var pl = presenterLine(); if (pl) out.push({ id: 'presenter', blank: pl.blank, verb: pl.verb, src: 'presenter' });
     return out;
   }
   function hiddenSet() { var o = {}; (st().hidden || []).forEach(function (id) { o[id] = 1; }); return o; }
@@ -67,7 +68,7 @@
       if (has(x.d.t3) || x.d.moment) c.t3++;
     });
     var hid = hiddenSet();
-    c.line = allLines().filter(function (l) { return !hid[l.id]; }).length;
+    c.line = allLines().filter(function (l) { return !hid[l.id] && l.src !== 'presenter'; }).length;   // the presenter's line is never counted
     return c;
   }
   function orderKey() { return 'mt.order.' + room; }
@@ -90,12 +91,32 @@
   }
   function sheetLines() { return orderedLines(false).map(function (l) { return { blank: l.blank, verb: l.verb }; }); }
 
+  /* the presenter's own line: typed in setup, kept in the room state and on this machine only */
+  var PL_KEY = 'mt.presenterLine';
+  function presenterLine() {
+    var p = st().presenter;
+    if (!(p && p.blank)) p = store.get(PL_KEY, null);
+    return p && typeof p.blank === 'string' && p.blank ? { blank: MT.cleanText(p.blank, C.line.max), verb: p.verb === C.line.verbs[1] ? C.line.verbs[1] : C.line.verbs[0] } : null;
+  }
+  /* encrypted state must stay under the database rule (c < 6000 characters) */
+  var encU = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+  function stateChars(o) { var n = encU ? encU.encode(JSON.stringify(o)).length : JSON.stringify(o).length * 3; return Math.ceil((n + 28) / 3) * 4; }
+  var STATE_MAX = 5600;
+  function fitState(nx) {
+    if (stateChars(nx) <= STATE_MAX || !nx.agg) return nx;
+    var a = Object.assign({}, nx.agg);
+    nx = Object.assign({}, nx, { agg: a });
+    while (stateChars(nx) > STATE_MAX && a.songs && a.songs.length) a.songs = a.songs.slice(0, -1);
+    ['mood', 'ios', 'mom', 'play', 'v'].forEach(function (k) { if (stateChars(nx) > STATE_MAX) delete a[k]; });
+    if (stateChars(nx) > STATE_MAX) delete nx.agg;
+    return nx;
+  }
   /* ---------------- state writes ---------------- */
   var queuedPatches = [];
   function setState(patch) {
     if (!R) { queuedPatches.push(patch); return; }   // commands that arrive before the relay is ready
     var cur = st();
-    var nx = Object.assign({}, cur, patch);
+    var nx = fitState(Object.assign({}, cur, patch));
     nx.seq = Math.max(maxSeq, cur.seq || 0) + 1;
     maxSeq = nx.seq;
     nx.ts = Date.now();
@@ -113,11 +134,15 @@
   function counter(label) {
     var txt = h('div', { class: 'count num' });
     var dots = h('div', { class: 'dots', 'aria-hidden': 'true' });
-    return { el: h('div', { class: 'counter-row' }, [txt, dots]), set: function (n, m) { txt.textContent = MT.fmt(label, { n: n, m: m }); MT.dots(dots, n, m); } };
+    return { el: h('div', { class: 'counter-row' }, [txt, dots]), set: function (n, m) { MT.fmtEl(txt, label, { n: n, m: m }); MT.dots(dots, n, m); } };
   }
 
   /* ---------------- views ---------------- */
   var V = {};
+  /* one-shot entrance (no bounce); the end state is the element's own style, so nothing is left behind */
+  var EASE_IN = 'cubic-bezier(0.2, 0.7, 0.2, 1)';
+  var REDUCED = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function anim(elm, kf, o) { if (REDUCED || !elm.animate) return null; try { return elm.animate(kf, { duration: o.duration, delay: o.delay || 0, easing: o.easing || EASE_IN, fill: 'backwards' }); } catch (e) { return null; } }
 
   // join
   V.join = (function () {
@@ -125,13 +150,12 @@
     var qrBox = h('div', { class: 'qr-box' });
     var instr = MT.phr(h('div', { class: 'join-instr' }), C.screen.joinInstr);
     var cnt = h('div', { class: 'count join-count num' });
-    var url = h('div', { class: 'join-url' });
-    el.appendChild(h('div', { class: 'join-layout' }, [qrBox, h('div', { class: 'join-side' }, [instr, cnt, url])]));
+    el.appendChild(h('div', { class: 'join-layout' }, [qrBox, h('div', { class: 'join-side' }, [instr, cnt])]));
     var lastUrl = null;
     return { render: function (c) {
       var u = audienceUrl();
-      if (u && u !== lastUrl) { lastUrl = u; qrBox.textContent = ''; qrBox.appendChild(MT.qrSvg(u)); qrBox.setAttribute('data-url', u); url.textContent = u.replace(/#.*$/, ''); }
-      cnt.textContent = MT.fmt(C.screen.joined, { n: c.joined });
+      if (u && u !== lastUrl) { lastUrl = u; qrBox.textContent = ''; qrBox.appendChild(MT.qrSvg(u)); qrBox.setAttribute('data-url', u); }
+      MT.fmtEl(cnt, C.screen.joined, { n: c.joined });
     } };
   })();
 
@@ -187,6 +211,16 @@
 
   // vote
   var verdictShown = false;   // local to this screen; never written to the relay
+  /* the rail marker: one drawing with three physical states chosen by CSS from the row's data-level
+     (2 full / 1 partial / 0 hollow), as the study's left rail */
+  function verdictMark() {
+    var svg = MT.s('svg', { viewBox: '0 0 40 40', class: 'vmark', 'aria-hidden': 'true' });
+    svg.appendChild(MT.s('circle', { cx: 20, cy: 20, r: 13, class: 'vmark-ring' }));
+    svg.appendChild(MT.s('path', { d: 'M20 7 A13 13 0 0 1 20 33 A7 13 0 0 0 20 7 Z', class: 'vmark-half' }));
+    svg.appendChild(MT.s('circle', { cx: 20, cy: 20, r: 13, class: 'vmark-full' }));
+    svg.appendChild(MT.s('circle', { cx: 20, cy: 20, r: 3, class: 'vmark-seed' }));
+    return h('span', { class: 'vmark-box' }, [svg]);
+  }
   V.vote = (function () {
     var el = sections.vote;
     var ctr = counter(C.screen.voted);
@@ -200,19 +234,33 @@
       var barA = h('span', { class: 'bar bar-a' }), barB = h('span', { class: 'bar bar-b' });
       var nA = h('span', { class: 'bar-n num' }), nB = h('span', { class: 'bar-n num' });
       var vd = h('span', { class: 'verdict', 'data-verdict': '' });
-      var li = h('li', { class: 'claim-row', 'data-claim': cl.id }, [
+      var lvl = (C.VERDICT_LEVEL || {})[cl.id];
+      var li = h('li', { class: 'claim-row', 'data-claim': cl.id, 'data-level': lvl === undefined ? '' : String(lvl) }, [
+        verdictMark(),
         h('div', { class: 'claim-text' }, [h('span', { class: 'claim-no num', text: String(cl.id) }), MT.bi(cl)]),
-        vd,
-        h('div', { class: 'claim-bars' }, [h('div', { class: 'bar-row' }, [h('span', { class: 'bar-track' }, [barA]), nA]), h('div', { class: 'bar-row' }, [h('span', { class: 'bar-track' }, [barB]), nB])])
+        h('div', { class: 'claim-bars' }, [h('div', { class: 'bar-row bar-row-a' }, [nA, h('span', { class: 'bar-track' }, [barA])]), h('div', { class: 'bar-row bar-row-b' }, [nB, h('span', { class: 'bar-track' }, [barB])])]),
+        vd
       ]);
       rows[cl.id] = { barA: barA, barB: barB, nA: nA, nB: nB, vd: vd };
       list.appendChild(li);
     });
     el.appendChild(h('div', { class: 'vote-head' }, [ctr.el, legend]));
     el.appendChild(list);
+    /* arrival of the counts: only when the reveal happens while this view is on the stage (a re-show stays still) */
+    var seenHidden = false, arrived = false;
+    function arrive() {
+      arrived = true;
+      C.claims.forEach(function (cl, i) {
+        var r = rows[cl.id], d = 120 + i * 100;
+        [r.barA, r.barB].forEach(function (b) { anim(b, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 520, delay: d }); });
+        [r.nA, r.nB].forEach(function (n) { anim(n, [{ opacity: 0, transform: 'translateY(0.18em)' }, { opacity: 1, transform: 'none' }], { duration: 420, delay: d }); });
+      });
+    }
     return { render: function (c) {
       ctr.set(c.vote, expected());
       var rev = !!(st().reveal && st().reveal.vote);
+      if (!rev && R && data.state && !el.hidden) seenHidden = true;
+      if (rev && seenHidden && !arrived && !el.hidden) arrive();
       el.classList.toggle('is-revealed', rev);
       el.classList.toggle('has-verdicts', verdictShown);
       var A = {}, B = {}, max = 1;
@@ -222,7 +270,8 @@
         var r = rows[cl.id], a = rev ? (A[cl.id] || 0) : 0, b = rev ? (B[cl.id] || 0) : 0;
         r.barA.style.width = (a / max * 100) + '%'; r.barB.style.width = (b / max * 100) + '%';
         r.nA.textContent = rev ? String(a) : ''; r.nB.textContent = rev ? String(b) : '';
-        r.vd.textContent = verdictShown ? (C.VERDICTS[cl.id] || '') : '';
+        var vt = verdictShown ? (C.VERDICTS[cl.id] || '') : '';
+        if (r.vd.textContent !== vt) MT.phr(r.vd, vt.split(/(?<=\u3001)/).join('|'));   // phrases break only after the ideographic comma
       });
     } };
   })();
@@ -255,7 +304,14 @@
     plus.addEventListener('click', function () { box.hidden = !box.hidden; if (!box.hidden) form.focusInput(); });
     cancel.addEventListener('click', function () { box.hidden = true; });
     form.onadded = function () { box.hidden = true; };
-    el.appendChild(ctr.el); el.appendChild(h('div', { class: 'write-tools' }, [plus])); el.appendChild(box);
+    /* the prompt "watashi ni wa ___ ga aru (iru)" from the line parts: the blank is a drawn stroke, the two verbs stacked */
+    var prompt = h('div', { class: 'write-prompt', lang: 'ja' }, [
+      h('span', { class: 'seg seg-pre', text: C.line.pre }), ' ',
+      h('span', { class: 'seg seg-blank' }, [h('span', { class: 'write-blank', 'aria-hidden': 'true' }), h('span', { text: C.line.ga })]), ' ',
+      h('span', { class: 'seg seg-post write-verbs' }, [h('span', { class: 'write-verb', text: C.line.verbs[0] }), h('span', { class: 'write-verb write-verb-alt', text: C.line.verbs[1] })])
+    ]);
+    el.appendChild(h('div', { class: 'write-stage' }, [prompt, ctr.el]));
+    el.appendChild(h('div', { class: 'write-tools' }, [plus])); el.appendChild(box);
     return { render: function (c) { ctr.set(c.line, expected()); } };
   })();
 
@@ -269,8 +325,10 @@
       post({ type: 'song', event: ev });
       var song = Object.assign({}, st().song || {}); song.status = ev; setState({ song: song });
     },
-    onTempo: function (bpm) { if (st().tempo !== bpm) setState({ tempo: bpm }); }
+    onTempo: function (bpm) { if (st().tempo !== bpm) setState({ tempo: bpm }); },
+    onCycle: function (c) { play = c.type === 'line' && c.line ? { t: 'line', b: c.line.blank, v: c.line.verb, s: c.seat, bpm: c.bpm } : { t: c.type, bpm: c.bpm }; scheduleAgg(true); }
   });
+  var play = null;
   window.__mtc = cond;
   V.conductor = { render: function () { if (cond.phase !== 'song') cond.render(true); }, resize: function () { cond.resize(); } };
 
@@ -283,64 +341,130 @@
     panels.appendChild(pMood); panels.appendChild(pIos); panels.appendChild(pMom);
     el.appendChild(ctr.el); el.appendChild(panels);
     el.addEventListener('click', function () { advance(); });
+    var played = {}, busy = 0;
     return { render: function (c) {
       var n = (st().reveal && st().reveal.results) || 0;
+      if (n >= 1 && !played[n] && !el.hidden) this.key = '';   // redraw so the arrival starts from a fresh drawing
       ctr.set(c.t3, expected());
       el.setAttribute('data-shown', String(n));
       [pMood, pIos, pMom].forEach(function (p, i) { p.classList.toggle('is-shown', i === n - 1); });
       var key = JSON.stringify([data.p, n, C.SHOW_ZH]);
-      if (key === this.key) return; this.key = key;
+      if (key === this.key) return;
+      if (Date.now() < busy) { setTimeout(scheduleRender, busy - Date.now() + 30); return; }   // let an arrival finish before redrawing
+      this.key = key;
       drawTrajectories(pMood, 'face', 5, C.results.mood);
       drawTrajectories(pIos, 'circle', 7, C.results.ios);
-      drawMoments(pMom, C.results.caption);
+      drawMoments(pMom, C.results.caption);   // the bar chart names only what it shows (no line legend)
+      // each chart arrives once, the first time it is on the stage
+      if (n >= 1 && !played[n] && !el.hidden) { played[n] = 1; busy = Date.now() + 1400; (n === 3 ? growBars : drawLines)([pMood, pIos, pMom][n - 1]); }
     } };
   })();
   // moments: the moment bars alone
   V.moments = (function () {
     var el = sections.moments, fig = h('figure', { class: 'result-panel is-shown moments-panel' });
     el.appendChild(fig);
-    return { render: function () { var key = JSON.stringify(data.p); if (key === this.key) return; this.key = key; drawMoments(fig); } };
+    var played = false, busy = 0;
+    return { render: function () {
+      var key = JSON.stringify(data.p);
+      if (key === this.key && (played || el.hidden)) return;
+      if (Date.now() < busy) { setTimeout(scheduleRender, busy - Date.now() + 30); return; }
+      this.key = key; drawMoments(fig);
+      if (!played && !el.hidden && pdocs().length) { played = true; busy = Date.now() + 1400; growBars(fig); }
+    } };
   })();
   function advance() { var n = (st().reveal && st().reveal.results) || 0; if (n < 3) setState({ reveal: Object.assign({}, st().reveal || {}, { results: n + 1 }) }); }
 
+  /* arrivals of the result charts (≈1.2 s, once): the lines draw from left to right, the bars grow */
+  function drawLines(fig) {
+    var paths = fig.querySelectorAll('.traj, .mean-line');
+    Array.prototype.forEach.call(paths, function (p) {
+      p.setAttribute('pathLength', '1'); p.style.strokeDasharray = '1 1';
+      anim(p, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: 1200, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' });
+    });
+    Array.prototype.forEach.call(fig.querySelectorAll('.traj-dot'), function (d) { anim(d, [{ opacity: 0 }, { opacity: 0.9 }], { duration: 500, delay: 300 }); });
+    Array.prototype.forEach.call(fig.querySelectorAll('.mean-dot, .mean-val'), function (d) { anim(d, [{ opacity: 0 }, { opacity: 1 }], { duration: 400, delay: 1050 }); });
+  }
+  function growBars(fig) {
+    var rowsM = fig.querySelectorAll('.moment-row'), k = rowsM.length || 1;
+    Array.prototype.forEach.call(rowsM, function (r, i) {
+      var d = 100 + i * Math.round(600 / k);
+      var b = r.querySelector('.bar'), nn = r.querySelector('.bar-n');
+      if (b) anim(b, [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 520, delay: d });
+      if (nn) anim(nn, [{ opacity: 0 }, { opacity: 1 }], { duration: 420, delay: d });
+    });
+  }
+
+  /* smooth path through points [[x,y],…] (Catmull–Rom → cubic Bézier) */
+  function smooth(pts) {
+    var d = 'M' + pts[0][0].toFixed(1) + ' ' + pts[0][1].toFixed(1);
+    for (var i = 0; i < pts.length - 1; i++) {
+      var p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+      var c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += ' C' + [c1[0], c1[1], c2[0], c2[1], p2[0], p2[1]].map(function (v) { return v.toFixed(1); }).join(' ');
+    }
+    return d;
+  }
+  /* one thin warm line per person across the three points, the mean as a teal line with its value.
+     viewBox units ≈ stage px in the 1680×920 iframe (text sizes in user units are set in app.css). */
   function drawTrajectories(fig, field, levels, title) {
     fig.textContent = '';
     fig.appendChild(h('figcaption', { class: 'panel-title', text: title }));
-    var W = 300, H = 330, L = 70, Rr = 40, T = 14, B = 32;
-    var svg = MT.s('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart', role: 'img', 'aria-label': title, preserveAspectRatio: 'xMidYMid meet' });
+    var W = 1600, H = 640, L = field === 'face' ? 170 : 250, Rr = 170, T = 40, B = 78;
+    var svg = MT.s('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'chart chart-' + field, role: 'img', 'aria-label': title, preserveAspectRatio: 'xMidYMid meet' });
     var xs = [0, 1, 2].map(function (i) { return L + i * (W - L - Rr) / 2; });
     function y(v) { return T + (levels - v) * (H - T - B) / (levels - 1); }
     for (var lv = 1; lv <= levels; lv++) {
-      svg.appendChild(MT.s('line', { x1: L, x2: W - Rr, y1: y(lv), y2: y(lv), class: 'grid' }));
       var mark = field === 'face' ? MT.face(lv - 1) : MT.iosPair(lv - 1, false);
-      var sz = field === 'face' ? 20 : 30;
-      mark.setAttribute('x', 4); mark.setAttribute('y', y(lv) - sz / 2 / (field === 'face' ? 1 : 1.6)); mark.setAttribute('width', sz); mark.setAttribute('height', field === 'face' ? sz : sz / 1.6);
+      var mw = field === 'face' ? 66 : 150, mh = field === 'face' ? 66 : 66;   // ≥ 40 px on the stage
+      if (field !== 'face' && levels > 5) mh = 62;
+      mark.setAttribute('x', L - 44 - mw); mark.setAttribute('y', y(lv) - mh / 2); mark.setAttribute('width', mw); mark.setAttribute('height', mh);
       mark.setAttribute('class', (mark.getAttribute('class') || '') + ' axis-mark');
       svg.appendChild(mark);
+      svg.appendChild(MT.s('line', { x1: L - 24, x2: W - Rr + 24, y1: y(lv), y2: y(lv), class: 'grid' }));
     }
     xs.forEach(function (x, i) {
-      svg.appendChild(MT.s('line', { x1: x, x2: x, y1: T, y2: H - B, class: 'axis' }));
-      var t = MT.s('text', { x: x, y: H - 8, 'text-anchor': 'middle', class: 'axis-label' }); t.textContent = C.results.t[i]; svg.appendChild(t);
+      svg.appendChild(MT.s('line', { x1: x, x2: x, y1: T - 10, y2: H - B + 6, class: 'axis' }));
+      var t = MT.s('text', { x: x, y: H - 14, 'text-anchor': 'middle', class: 'axis-label' }); t.textContent = C.results.t[i]; svg.appendChild(t);
     });
     var people = pdocs().map(function (x) {
       var d = x.d;
       return { pid: x.pid, v: [d.checkin && d.checkin[field], d.t2 && d.t2[field], d.t3 && d.t3[field]].map(function (v) { return typeof v === 'number' && v >= 1 && v <= levels ? v : null; }) };
     }).filter(function (p) { return p.v.some(function (v) { return v !== null; }); });
     var n = people.length, step = (H - T - B) / (levels - 1);
-    var spread = Math.min(0.5, 0.06 * n) * step;
+    var spread = Math.min(0.42, 0.05 * n) * step;
+    var lines = MT.s('g', { class: 'people' });
     people.forEach(function (p, rank) {
       var off = n > 1 ? (rank / (n - 1) - 0.5) * spread : 0;
       var g = MT.s('g', { class: 'person', 'data-pid': p.pid });
-      for (var i = 0; i < 2; i++) if (p.v[i] !== null && p.v[i + 1] !== null) g.appendChild(MT.s('line', { x1: xs[i], y1: y(p.v[i]) + off, x2: xs[i + 1], y2: y(p.v[i + 1]) + off, class: 'traj' }));
-      p.v.forEach(function (v, i) { if (v !== null) g.appendChild(MT.s('circle', { cx: xs[i], cy: y(v) + off, class: 'traj-dot' })); });
-      svg.appendChild(g);
+      var run = [];
+      function flush() { if (run.length > 1) g.appendChild(MT.s('path', { d: smooth(run), class: 'traj' })); run = []; }
+      p.v.forEach(function (v, i) { if (v === null) flush(); else run.push([xs[i], y(v) + off]); });
+      flush();
+      if (!g.querySelector('.traj')) p.v.forEach(function (v, i) { if (v !== null) g.appendChild(MT.s('circle', { cx: xs[i], cy: y(v) + off, class: 'traj-dot' })); });
+      lines.appendChild(g);
     });
+    svg.appendChild(lines);
+    // the mean of those who answered at each point
+    var means = [0, 1, 2].map(function (i) {
+      var vs = people.map(function (p) { return p.v[i]; }).filter(function (v) { return v !== null; });
+      return vs.length ? vs.reduce(function (a, b) { return a + b; }, 0) / vs.length : null;
+    });
+    var mp = [];
+    means.forEach(function (m, i) { if (m !== null) mp.push([xs[i], y(m)]); });
+    if (mp.length > 1) svg.appendChild(MT.s('path', { d: smooth(mp), class: 'mean-line' }));
+    if (mp.length) {
+      var last = mp[mp.length - 1], lastM = means.filter(function (m) { return m !== null; }).pop();
+      svg.appendChild(MT.s('circle', { cx: last[0], cy: last[1], class: 'mean-dot' }));
+      var mv = MT.s('text', { x: last[0] + 30, y: last[1] + 15, 'text-anchor': 'start', class: 'mean-val' });
+      mv.textContent = lastM.toFixed(1);
+      svg.appendChild(mv);
+    }
     fig.appendChild(svg);
   }
+  /* moments: each option as a count (figure) with a thin proportional stroke */
   function drawMoments(fig, caption) {
     fig.textContent = '';
     fig.appendChild(h('figcaption', { class: 'panel-title', text: C.results.moment }));
-    if (caption) fig.appendChild(h('div', { class: 'panel-caption', text: caption }));
     var cnt = {}, max = 1;
     pdocs().forEach(function (x) { if (x.d.moment) cnt[x.d.moment] = (cnt[x.d.moment] || 0) + 1; });
     C.moment.options.forEach(function (o) { max = Math.max(max, cnt[o.id] || 0); });
@@ -353,12 +477,14 @@
         list.appendChild(h('li', { class: 'moment-group' + (gd ? '' : ' moment-sep') }, gd ? [h('span', { text: gd.ja })] : []));
       }
       prevGroup = o.group;
-      list.appendChild(h('li', { class: 'moment-row', 'data-moment': o.id }, [
+      list.appendChild(h('li', { class: 'moment-row' + (n ? '' : ' is-zero'), 'data-moment': o.id }, [
+        h('span', { class: 'bar-n num', text: String(n) }),
         MT.phr(h('span', { class: 'moment-label' }), o.ja),
-        h('span', { class: 'bar-row' }, [h('span', { class: 'bar-track' }, [h('span', { class: 'bar bar-a', style: 'width:' + (n / max * 100) + '%' })]), h('span', { class: 'bar-n num', text: String(n) })])
+        h('span', { class: 'bar-track' }, [h('span', { class: 'bar bar-a', style: 'width:' + (n / max * 100) + '%' })])
       ]));
     });
     fig.appendChild(list);
+    if (caption) fig.appendChild(h('div', { class: 'panel-caption', text: caption }));
   }
 
   // sheet
@@ -369,12 +495,45 @@
     save.addEventListener('click', function () { MT.saveSheetPng(sheetLines()); });
     el.appendChild(box);
     if (!EMBED) el.appendChild(save);
+    var arrivedSheet = false;
     return { render: function () {
       var lines = sheetLines(), key = JSON.stringify(lines);
-      if (key !== this.key) { this.key = key; box.textContent = ''; box.appendChild(MT.sheetCard(lines)); }
+      if (key !== this.key) { this.key = key; box.textContent = ''; box.appendChild(EMBED ? stageSheet(lines) : MT.sheetCard(lines)); }
       fitSheet();
+      if (EMBED && !arrivedSheet && !sections.sheet.hidden && lines.length) { arrivedSheet = true; sheetArrive(box.firstChild); }
     }, resize: function () { fitSheet(); } };
-    function fitSheet() { var card = box.firstChild; if (card && !sections.sheet.hidden) MT.fit(card, parseFloat(getComputedStyle(box).fontSize) || 24, 6, box); }
+    function fitSheet() {
+      var card = box.firstChild; if (!card || sections.sheet.hidden) return;
+      if (!EMBED) { MT.fit(card, parseFloat(getComputedStyle(box).fontSize) || 24, 6, box); return; }
+      // on the stage: lines from 52 px down to 40 px (never smaller), until the sheet fits its rectangle
+      var u = Math.min(window.innerWidth / 1600, window.innerHeight / 700), f = 52;
+      card.style.fontSize = (f * u) + 'px';
+      card.classList.remove('is-tight');
+      var over = function () { return card.scrollHeight > box.clientHeight + 1 || card.scrollWidth > box.clientWidth + 1; };
+      while (f > 40 && over()) { f -= 1; card.style.fontSize = (f * u) + 'px'; }
+      if (over()) card.classList.add('is-tight');   // many long (wrapped) lines: closer leading, still 40 px
+    }
+    /* the stage's lyric sheet: light on the sky (no plate) — title, the class's lines in two columns, the credit.
+       A long line breaks after the line's opening words and hangs. The take-home card (MT.sheetCard) is unchanged. */
+    function stageSheet(lines) {
+      var c = C.sheet;
+      var list = h('ul', { class: 'ssheet-lines' + (lines.length > 5 ? ' is-two' : '') });
+      list.style.setProperty('--rows', String(lines.length > 5 ? Math.ceil(lines.length / 2) : Math.max(1, lines.length)));
+      if (!lines.length) list.appendChild(h('li', { class: 'ssheet-line', text: c.empty }));
+      lines.forEach(function (l) {
+        var p = MT.lineParts(l);
+        list.appendChild(h('li', { class: 'ssheet-line' }, [h('span', { class: 'seg seg-pre', text: p.pre }), ' ', h('span', { class: 'ssheet-rest' }, [h('span', { class: 'seg seg-blank', text: p.blank + p.ga }), ' ', h('span', { class: 'seg seg-post', text: p.post })])]));
+      });
+      return h('div', { class: 'ssheet' }, [h('div', { class: 'ssheet-title', text: c.title }), list,
+        h('div', { class: 'ssheet-credit' }, [h('span', { text: c.credit }), h('span', { class: 'num', text: C.date })])]);
+    }
+    function sheetArrive(sh) {
+      if (!sh) return;
+      anim(sh.querySelector('.ssheet-title'), [{ opacity: 0 }, { opacity: 1 }], { duration: 700 });
+      var li = sh.querySelectorAll('.ssheet-line'), k = li.length || 1;
+      Array.prototype.forEach.call(li, function (x, i) { anim(x, [{ opacity: 0, transform: 'translateY(0.25em)' }, { opacity: 1, transform: 'none' }], { duration: 600, delay: 400 + i * Math.round(900 / k) }); });
+      anim(sh.querySelector('.ssheet-credit'), [{ opacity: 0 }, { opacity: 1 }], { duration: 600, delay: 1400 });
+    }
   })();
 
   // setup
@@ -427,7 +586,7 @@
     ]));
     var demoOut = h('span', { class: 'setup-note' });
     col2.appendChild(h('div', { class: 'btn-row' }, [
-      btn('demo', S.demo, function () { MT.demoFill(R, MT.DEMO_N, 'after', true); demoOut.textContent = S.demoDone; }), demoOut
+      btn('demo', S.demo, function () { MT.demoFill(R, MT.DEMO_N, 'after', function (pl) { if (!presenterLine()) setState({ presenter: pl }); }); demoOut.textContent = S.demoDone; }), demoOut
     ]));
     var clearBox = h('div', { class: 'confirm', hidden: true, role: 'alertdialog' });
     var clearOut = h('span', { class: 'setup-note' });
@@ -446,6 +605,26 @@
       btn('clear-no', S.clearNo, function () { clearBox.hidden = true; })
     ]));
     col2.appendChild(clearBox);
+    col1.appendChild(h('h2', { class: 'setup-h', text: S.presenter }));
+    var plIn = MT.textField({ max: C.line.max, label: S.presenter });
+    var plCur = presenterLine();
+    plIn.input.value = plCur ? plCur.blank : '';
+    plIn.input.setAttribute('data-field', 'presenter');
+    var plVerb = plCur ? plCur.verb : C.line.verbs[0];
+    var plVb = C.line.verbs.map(function (v) { var b = h('button', { type: 'button', class: 'btn verb-btn', 'data-verb': v, 'aria-pressed': v === plVerb ? 'true' : 'false', text: v }); b.addEventListener('click', function () { plVerb = v; plVb.forEach(function (x) { x.setAttribute('aria-pressed', x.textContent === v ? 'true' : 'false'); }); }); return b; });
+    var plOut = h('span', { class: 'setup-note' });
+    var plWarn = h('p', { class: 'setup-warn diag', role: 'alert', 'data-warn': 'presenter', hidden: true });
+    MT.phr(plWarn, S.presenterEmpty);
+    col1.appendChild(h('div', { class: 'add-form presenter-form' }, [h('span', { class: 'line-pre', text: C.line.pre }), h('div', { class: 'field' }, [plIn.input, plIn.counter]), h('span', { class: 'line-ga', text: C.line.ga })].concat(plVb).concat([
+      btn('presenter-save', S.presenterSave, function () {
+        if (MT.anyComposing()) return;
+        var b = plIn.value(), rec = b ? { blank: b, verb: plVerb } : null;
+        store.set(PL_KEY, rec);
+        setState({ presenter: rec });
+        plOut.textContent = S.presenterSaved;
+      }, 'btn-primary'), plOut])));
+    col1.appendChild(MT.phr(h('p', { class: 'setup-note' }), S.presenterNote));
+    col1.appendChild(plWarn);
     col2.appendChild(h('h2', { class: 'setup-h', text: S.lines }));
     col2.appendChild(addLineForm());
     var modList = h('ul', { class: 'mod-list' });
@@ -492,6 +671,8 @@
     renderLinks();
     return { render: function (c) {
       var stt = R ? R.status : null;
+      plWarn.hidden = !!presenterLine();
+      plWarn.classList.toggle('is-urgent', !presenterLine() && !!(st().song && st().song.status));
       relayLine.textContent = mode + ' · ' + statusText();
       secLine.textContent = S.secure + ' : ' + (cryptoOk && window.isSecureContext ? S.yes : S.no);
       if (document.activeElement !== expIn) expIn.value = String(expected());
@@ -506,6 +687,7 @@
         var li = h('li', { class: 'mod-row' + (hidden ? ' is-hidden' : ''), 'data-line': l.id }, [
           MT.renderLine(h('span', { class: 'mod-text' }), l),
           l.src === 'manual' ? h('span', { class: 'tag', text: S.manualTag }) : null,
+          l.src === 'presenter' ? h('span', { class: 'tag', text: S.presenter }) : null,
           hidden ? h('span', { class: 'tag', text: S.hiddenTag }) : null,
           btn(hidden ? 'show-line' : 'hide-line', hidden ? S.show : S.hide, function () {
             var list = (st().hidden || []).filter(function (x) { return x !== l.id; });
@@ -564,6 +746,7 @@
     var js = JSON.stringify(stat);
     if (js !== lastStatus) { lastStatus = js; post(stat); }
     scheduleData();
+    scheduleAgg();
   }
   /* screen → deck: aggregated data for the control console (no participant ids, no line texts; never relayed) */
   function dataMessage() {
@@ -580,7 +763,45 @@
       if (m.some(function (q) { return q !== null; })) mood.push(m);
       if (o.some(function (q) { return q !== null; })) ios.push(o);
     });
-    return { type: 'data', n: expected(), joined: c.joined, songs: songTitles(), votes: { a: A, b: B, voters: voters }, mood: mood, ios: ios, moments: moments, lines: c.line };
+    return { type: 'data', n: expected(), joined: c.joined, songs: songTitles(), votes: { a: A, b: B, voters: voters }, mood: mood, ios: ios, moments: moments, lines: c.line + (presenterLine() && !hiddenSet().presenter ? 1 : 0) };   // lines = lines in the song (the presenter's included), as before
+  }
+  /* ---------- public aggregate for the phones (state.agg): counts always; class results only once the stage has shown them ---------- */
+  function aggregate() {
+    var c = counts(), rv = st().reveal || {}, m = dataMessage(), a = { j: c.joined, c: { ci: c.checkin, v: c.vote, l: c.line, t3: c.t3 }, songs: songTitles() };
+    if (rv.vote) a.v = { a: m.votes.a, b: m.votes.b };
+    var rs = rv.results || 0;
+    if (rs >= 1) a.mood = m.mood;
+    if (rs >= 2) a.ios = m.ios;
+    if (rs >= 3) a.mom = m.moments;
+    if (play && st().song && (st().song.status === 'started' || st().song.status === 'armed' || st().song.status === 'practice')) a.play = play;
+    return a;
+  }
+  var aggTimer = null, aggPending = false;
+  function scheduleAgg(soon) {
+    if (!R) return;
+    if (aggTimer) { aggPending = true; return; }
+    aggTimer = setTimeout(function () {
+      aggTimer = null;
+      var a = aggregate();
+      if (JSON.stringify(a) !== JSON.stringify(st().agg || null)) setState({ agg: a });
+      if (aggPending) { aggPending = false; scheduleAgg(); }
+    }, soon ? 60 : 400);
+  }
+  /* ---------- position of the talk (state.pos), from the deck's pos messages (or demo keys / test hook) ---------- */
+  var BEATS = (window.MT_COMPANION && window.MT_COMPANION.BEATS) || [];
+  var posTimer = null, posNext = null;
+  function beatN(b) { var i = BEATS.indexOf(b); return i >= 0 ? i + 1 : 0; }
+  function setPos(d) {
+    if (!d || typeof d.beat !== 'string' || !/^[A-I]\d\.\d+$/.test(d.beat)) return;
+    posNext = { beat: d.beat, n: typeof d.n === 'number' ? d.n : beatN(d.beat) };
+    if (posTimer) return;
+    posTimer = setTimeout(function () {
+      posTimer = null;
+      var p = posNext, cur = st().pos || {}, max = cur.max || null, maxN = cur.maxN || 0;
+      if (!max || p.n > maxN) { max = p.beat; maxN = p.n; }
+      if (cur.beat === p.beat && cur.max === max) return;
+      setState({ pos: { beat: p.beat, n: p.n, max: max, maxN: maxN } });
+    }, 250);
   }
   var lastData = '', dataTimer = null;
   function scheduleData() {
@@ -604,6 +825,7 @@
       if (d.view) setView(d.view);
       if (d.step) setStep(d.step);
     } else if (d.type === 'cmd') command(d.cmd, d.value);
+    else if (d.type === 'pos') setPos(d);
   });
   function command(cmd, value) {
     switch (cmd) {
@@ -644,6 +866,11 @@
       else if (k === 'f' || k === 'F') cond.flipSeats();
       return;
     }
+    if (P.demo && !HAS_PARENT && (k === '.' || k === ',') && BEATS.length) {
+      var ci = BEATS.indexOf((st().pos || {}).beat);
+      setPos({ beat: BEATS[Math.max(0, Math.min(BEATS.length - 1, ci + (k === '.' ? 1 : -1)))] });
+      return;
+    }
     if (k === 'ArrowLeft' || k === 'ArrowRight' || k === ' ') {
       if (HAS_PARENT) { e.preventDefault(); post({ type: 'key', key: k }); }
       else if (view === 'results' && (k === 'ArrowRight' || k === ' ')) { e.preventDefault(); advance(); }
@@ -675,11 +902,15 @@
       },
       onStatus: function () { scheduleRender(); }
     });
-    if (demoAuto) demoAuto = MT.DemoAuto(R, MT.DEMO_N);
-    window.__mt = { room: R, data: function () { return data; }, orderedLines: orderedLines, setView: setView, setStep: setStep, counts: counts };
+    if (demoAuto) demoAuto = MT.DemoAuto(R, MT.DEMO_N, function (pl) { if (!presenterLine()) setState({ presenter: pl }); });
+    window.__mt = { room: R, data: function () { return data; }, orderedLines: orderedLines, setView: setView, setStep: setStep, counts: counts, setPos: setPos, aggregate: aggregate, stateChars: stateChars, presenterLine: presenterLine };
     R.start();
     // apply state changes requested before the relay was ready (e.g. a deck "show" right after "ready")
-    R.decode().then(function () { var q = queuedPatches; queuedPatches = []; q.forEach(function (pt) { setState(pt); }); });
+    R.decode().then(function () {
+      var q = queuedPatches; queuedPatches = []; q.forEach(function (pt) { setState(pt); });
+      var stored = store.get(PL_KEY, null);
+      if (stored && stored.blank && !(st().presenter && st().presenter.blank)) setState({ presenter: stored });
+    });
     function wake() { if (document.visibilityState === 'visible') R.resync(); }
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', function () { R.resync(); });

@@ -99,6 +99,8 @@ window.MT_CONTENT = {
 
   /* evidence verdicts shown on the screen's vote view after cmd "verdict" (never sent through the relay) */
   VERDICTS: { 1: '研究は、まだそこまで言えていない', 2: '研究がそろっている', 3: '研究がそろっている', 4: '一部で確かめられている', 5: '研究がそろっている', 6: '一部で確かめられている', 7: '研究は、まだそこまで言えていない' },
+  /* the rail marker's physical state for each verdict above (2 full / 1 partial / 0 hollow); not text */
+  VERDICT_LEVEL: { 1: 0, 2: 2, 3: 2, 4: 1, 5: 2, 6: 1, 7: 0 },
 
   line: {
     q: { ja: 'あなたの一行', zh: '你的一行' },
@@ -204,16 +206,19 @@ window.MT_CONTENT = {
     /* standard chord charts: strings left→right G C E A (1–4), nut at the top; dot shows the finger number */
     charts: { C: { string: 4, fret: 3, finger: '3' }, Am: { string: 1, fret: 2, finger: '2' } },
     fingerKey: ['1 人差し指', '2 中指', '3 薬指', '4 小指'],
+    /* quiet labels on the horizontal chord drawing (look-down view: the top line is the string nearest the floor) */
+    sideFloor: '床側',
+    sideFace: '顔側',
     thumb: '右手の親指',
     touch: '左手はふれるだけ',
     bandRead: 'ひとりが読む|ほかは小さく',
     bandAru: 'みんなで|あるある！',
     bandStrum: '弾くだけ',
     cards: [
-      { title: '① リズム', kind: 'rhythm', body: '右手の親指で、|ランプに合わせて|下へ', hold: ['左手でネック、|右腕でボディ。|自分が楽な持ち方で|大丈夫'] },
+      { title: '① リズム', kind: 'rhythm', body: '右手の親指で、|ランプに合わせて下へ', hold: ['左手でネック、|右腕でボディ。|自分が楽な持ち方で|大丈夫'] },
       { title: '② 開放弦', kind: 'open', body: '左手をはなす。|何も押さえない' },
-      { title: '③ C', kind: 'chordC', body: 'いちばん右の弦の|3フレットを|薬指（3）で|（できる人だけ）', note: '開放弦のままでも、|どちらのコードにも|合います', key: true },
-      { title: '④ Am', kind: 'chordAm', body: 'いちばん左の弦の|2フレットを|中指（2）で|（できる人だけ）', note: '開放弦のままでも、|どちらのコードにも|合います' },
+      { title: '③ C', kind: 'chordC', body: '床にいちばん近い弦の、|3フレット。|薬指（3）で|（できる人だけ）', note: '開放弦のままでも、|どちらのコードにも|合います', key: true },
+      { title: '④ Am', kind: 'chordAm', body: '顔にいちばん近い弦の、|2フレット。|中指（2）で|（できる人だけ）', note: '開放弦のままでも、|どちらのコードにも|合います' },
       { title: '⑤ 読む → あるある！', kind: 'line' },
       { title: '⑥ サビ', kind: 'refrain', body: 'みんなで2回。|このあとは|「あるある！」なし' },
       { title: '⑦ 順番', kind: 'order', body: '画面に出た行を、|順番の人が読みます|（自分で書いた行とは|かぎりません）' }
@@ -225,7 +230,7 @@ window.MT_CONTENT = {
     mood: 'いまの気分',
     ios: 'わたしとクラスの近さ',
     moment: 'いちばん印象に残った瞬間',
-    caption: '線＝点数／棒＝瞬間',
+    caption: '',   // the bar chart has no legend: its title names it (the old 線＝点数／棒＝瞬間 named lines it does not have)
     answered: '回答 {n} / {m}',
     count: '{n}'
   },
@@ -271,13 +276,19 @@ window.MT_CONTENT = {
     unreveal: '投票を隠す',
     resetResults: '結果を最初に戻す',
     views: '表示',
-    noRoom: 'ルームがありません。|「新しいルームを作る」を押してください。'
+    noRoom: 'ルームがありません。|「新しいルームを作る」を押してください。',
+    presenter: '発表者の一行',
+    presenterSave: '保存',
+    presenterSaved: '保存しました',
+    presenterEmpty: '発表者の一行がまだありません。このままだと歌は観客の行だけになります。',
+    presenterNote: 'この画面とルームにだけ保存されます（ファイルには書きません）。「一行 n / 9」には数えません。'
   },
 
   /* ---------- demo / rehearsal data (simulated participants) ---------- */
   DEMO: {
     songs: ['マリーゴールド', 'Lemon', '怪獣の花唄', 'アイドル', 'Bling-Bang-Bang-Born', '晴る', '夜に駆ける', 'ケセラセラ', 'Subtitle', '残響散歌'],
-    blanks: ['眠気', 'レポート', '推し', '夢', '締め切り', '猫', 'バイト', '明日の朝ごはん', '小さな不安', '好きな歌']
+    blanks: ['眠気', 'レポート', '推し', '夢', '締め切り', '猫', 'バイト', '明日の朝ごはん', '小さな不安', '好きな歌'],
+    iru: [2, 5],   // samples that take いる (推し, 猫); every other sample takes ある
   },
 
   handoutLocked: { ja: '資料は、|発表の最後に|開きます', zh: '资料在发表结束时开放' },

@@ -30,6 +30,21 @@
   MT.fmt = function (str, vars) {
     return String(str).replace(/\{(\w+)\}/g, function (_, k) { return vars && vars[k] !== undefined ? vars[k] : ''; });
   };
+  /* like MT.fmt, but into el: literal parts as <span class=lbl>, values as <span class="fig" data-k=key>
+     (so a count can be drawn as a figure with a small label; textContent equals MT.fmt's result) */
+  MT.fmtEl = function (el, str, vars) {
+    var parts = String(str).split(/(\{\w+\})/), key = JSON.stringify([str, vars]);
+    if (el.__fmtKey === key) return el;
+    el.__fmtKey = key;
+    el.textContent = '';
+    parts.forEach(function (p) {
+      if (!p) return;
+      var m = /^\{(\w+)\}$/.exec(p);
+      if (m) el.appendChild(h('span', { class: 'fig', 'data-k': m[1], text: vars && vars[m[1]] !== undefined ? String(vars[m[1]]) : '' }));
+      else el.appendChild(h('span', { class: 'lbl', text: p }));
+    });
+    return el;
+  };
   MT.plain = function (str) { return String(str == null ? '' : str).replace(/\|/g, ''); };
 
   /* Japanese text with "|" break hints: each phrase becomes a no-wrap span (.ph). textContent only. */
@@ -160,6 +175,7 @@
     var list = h('ol', { class: 'sheet-lines' });
     if (!lines.length) list.appendChild(h('li', { class: 'sheet-empty', text: c.empty }));
     lines.forEach(function (l) { list.appendChild(MT.renderLine(h('li', { class: 'sheet-line' }), l)); });
+    list.style.setProperty('--rows', String(lines.length > 5 ? Math.ceil(lines.length / 2) : Math.max(1, lines.length)));   // the stage lays long sheets in two columns
     card.appendChild(list);
     card.appendChild(h('div', { class: 'sheet-credit' }, [h('span', { text: c.credit }), h('span', { class: 'num', text: C().date })]));
     return card;

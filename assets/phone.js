@@ -16,9 +16,14 @@
   if (!MT.cryptoAvailable()) { diag(C.screen.nocrypto); return; }
 
   var room = P.r, store = MT.store;
-  var pid = store.get('mt.pid.' + room);
-  if (!MT.PID_RE.test(pid || '')) { pid = MT.randomId(16); store.set('mt.pid.' + room, pid); }
-  var docKey = 'mt.doc.' + room, subKey = 'mt.subm.' + room;
+  var WATCH = P.raw && P.raw.watch === '1';            // presenter's rehearsal view: nothing is sent, not counted
+  var COMP = null;                                     // the companion (resume); null = the classic tab page
+  var pidKey = 'mt.pid.' + room + (WATCH ? '.watch' : '');   // the watch link keeps its own keys for everything
+  var pid = store.get(pidKey);
+  if (!MT.PID_RE.test(pid || '')) { pid = MT.randomId(16); store.set(pidKey, pid); }
+  var docKey = 'mt.doc.' + room + (WATCH ? '.watch' : ''), subKey = 'mt.subm.' + room + (WATCH ? '.watch' : ''), draftKey = 'mt.draft.' + room + (WATCH ? '.watch' : '');
+  var drafts = store.get(draftKey, {}) || {};
+  function saveDraft(k, v) { drafts[k] = v; store.set(draftKey, drafts); }
   var doc = store.get(docKey) || { joined: Date.now() };
   var subm = store.get(subKey, {}) || {};   // section -> 'sent' | 'skipped'
   var step = 'idle', view = null, sheetLines = [];
@@ -84,7 +89,7 @@
     var sub = h('button', { type: 'button', class: 'btn btn-primary', 'data-act': 'submit', text: C.submit });
     var skip = h('button', { type: 'button', class: 'btn', 'data-act': 'skip', text: C.skip });
     sub.addEventListener('click', function () { if (anyComposing()) return; onSubmit(); });
-    skip.addEventListener('click', function () { if (anyComposing()) return; subm[sec] = subm[sec] === 'sent' ? 'sent' : 'skipped'; store.set(subKey, subm); renderStatus(); nextTab(sec); });
+    skip.addEventListener('click', function () { if (anyComposing()) return; subm[sec] = subm[sec] === 'sent' ? 'sent' : 'skipped'; store.set(subKey, subm); renderStatus(); if (COMP) compCall(function () { COMP.refresh(); }); else nextTab(sec); });
     return h('div', { class: 'actions', 'data-layer': 'sticky' }, [h('div', { class: 'actions-row' }, [sub, skip]), statusLine(sec)]);
   }
   function q(obj) { return h('h2', { class: 'q' }, [MT.bi(obj)]); }
@@ -94,11 +99,12 @@
     doc.ts = Date.now();
     store.set(docKey, doc);
     if (sec) { subm[sec] = 'sent'; store.set(subKey, subm); }
-    if (R) R.put('/p/' + pid, doc);
+    if (R && !WATCH) R.put('/p/' + pid, doc);
     renderStatus();
+    if (COMP) compCall(function () { COMP.refresh(); });
   }
   function renderStatus() {
-    var pend = R && R.isPending('/p/' + pid), failing = R && R.status.failing;
+    var pend = !WATCH && R && R.isPending('/p/' + pid), failing = !WATCH && R && R.status.failing;
     statusEls.forEach(function (s) {
       var st = subm[s.sec], txt = '', cls = '';
       if (st === 'sent') {
@@ -127,7 +133,7 @@
     var ci = doc.checkin || {};
     var fg = faceGroup(ci.face, function () {});
     var ig = iosGroup(ci.circle, function () {});
-    var tf = textField({ max: C.songMax, value: ci.song || '', label: MT.plain(C.songQ.ja) });
+    var tf = textField({ max: C.songMax, value: drafts.song !== undefined ? drafts.song : (ci.song || ''), label: MT.plain(C.songQ.ja), onInput: function (v) { saveDraft('song', v); } });
     el.appendChild(h('div', { class: 'block' }, [q(C.mood.q), fg.el]));
     el.appendChild(h('div', { class: 'block' }, [q(C.ios.q), ig.el]));
     el.appendChild(h('div', { class: 'block' }, [q(C.songQ), h('div', { class: 'field' }, [tf.input, tf.counter])]));
@@ -184,7 +190,7 @@
     var el = section('write');
     var t2 = doc.t2 || {}, ln = doc.line || {};
     var fg = faceGroup(t2.face, function () {}), ig = iosGroup(t2.circle, function () {});
-    var tf = textField({ max: C.line.max, value: ln.blank || '', label: MT.plain(C.line.q.ja) });
+    var tf = textField({ max: C.line.max, value: drafts.line !== undefined ? drafts.line : (ln.blank || ''), label: MT.plain(C.line.q.ja), onInput: function (v) { saveDraft('line', v); } });
     var verb = radioGroup({ cls: 'verbs', value: ln.verb || C.line.verbs[0], onChange: function (v) { if (!v) verb.set(C.line.verbs[0]); }, items: C.line.verbs.map(function (v) {
       return { value: v, render: function () { return h('span', { text: v }); } };
     }) });
@@ -242,13 +248,14 @@
     sheetBox.textContent = '';
     sheetBox.appendChild(MT.sheetCard(sheetLines));
     sheetBox.appendChild(h('p', { class: 'thanks' }, [MT.bi(C.sheet.thanks)]));
-    sheetBox.appendChild(h('p', { class: 'handout-link' }, [h('a', { href: 'handout.html', target: '_blank', rel: 'noopener', class: 'btn link-btn', 'data-act': 'handout-link', text: C.handoutLink })]));
+    sheetBox.appendChild(h('p', { class: 'handout-link' }, [h('a', { href: 'handout.html#after', target: '_blank', rel: 'noopener', class: 'btn link-btn', 'data-act': 'handout-link', text: C.handoutLink })]));
   }
 
   // handout: locked until step `sheet`; once opened it stays readable on this phone
   var handoutKey = 'mt.handout.' + room, handoutShown = null;
   section('handout');
   function renderHandout() {
+    if (COMP) return;
     var open = MT.stepIndex(step) >= MT.stepIndex('sheet') || !!store.get(handoutKey);
     if (open && MT.stepIndex(step) >= MT.stepIndex('sheet')) store.set(handoutKey, 1);
     if (open === handoutShown) return;
@@ -268,6 +275,7 @@
   function tabEnabled(t) { return !TAB_STEP[t] || MT.stepIndex(step) >= MT.stepIndex(TAB_STEP[t]); }
   function go(v, user) {
     view = v;
+    if (COMP) { document.body.setAttribute('data-view', v); document.body.setAttribute('data-step', step); return; }
     Object.keys(sections).forEach(function (k) { sections[k].hidden = k !== v; });
     TABS.forEach(function (t) {
       tabBtns[t].disabled = !tabEnabled(t);
@@ -310,12 +318,63 @@
     if (newStep !== step || view === null) {
       step = newStep;
       var target = stepView(step);
-      if (view === null || !busy()) go(target, false);
+      if (view === null || !busy() || COMP) go(target, false);
       else { go(view, false); showToast(target); }
       renderSheet();
       renderHandout();
     } else if (linesChanged) renderSheet();
+    if (COMP) { lastState = st; compCall(function () { COMP.update(st || {}); }); }
   }
+  var lastState = null;
+
+  /* ---------------- the companion: the page becomes the resume; on any failure the classic page stays ---------------- */
+  MT.safeCall = function (fn) { try { return fn(); } catch (e) { if (window.console) console.warn('companion', e); return null; } };
+  /* a companion failure AFTER mount: the classic page takes over in place for the rest of this tab's session.
+     Chosen over a reload: nothing is re-sent, a half-typed answer and the page's state stay exactly as they are. */
+  var classicKey = 'mt.classic.' + room;
+  function sessionFlag(set) { try { if (set) window.sessionStorage.setItem(classicKey, '1'); return window.sessionStorage.getItem(classicKey) === '1'; } catch (e) { return false; } }
+  function fallBack(err) {
+    if (!COMP) return;
+    if (window.console) console.warn('companion failed after mount; classic page from now on', err);
+    var dead = COMP; COMP = null; sessionFlag(true);
+    try { if (dead.destroy) dead.destroy(); } catch (e) { /* ignore */ }
+    var holder = app.querySelector('.cp-root');
+    try {
+      sections.after.insertBefore(sheetBox, sections.after.firstChild);
+      ['checkin', 'vote', 'write', 'after'].forEach(function (k) { main.insertBefore(sections[k], sections.handout); sections[k].hidden = true; });
+      app.textContent = '';
+      app.appendChild(header); app.appendChild(main); app.appendChild(footer); app.appendChild(toast);
+      if (holder) holder.remove();
+      document.body.classList.remove('companion', 'cp-now-on', 'cp-archive');
+      document.documentElement.style.removeProperty('--cp-head-h');
+    } catch (e) { /* the sections are attached above whatever happens */ }
+    view = null; handoutShown = null;
+    go(stepView(step), false); renderSheet(); renderHandout(); renderStatus();
+  }
+  function compCall(fn) { try { fn(); } catch (e) { fallBack(e); } }
+  (function mountCompanion() {
+    if (P.raw && P.raw.classic === '1') return;
+    if (sessionFlag(false)) return;   // the companion already failed in this tab
+    if (!window.MT_COMPANION || typeof MT.Companion !== 'function') return;
+    var forms = { checkin: sections.checkin, vote: sections.vote, write: sections.write, after: sections.after };
+    var holder = h('div', { class: 'cp-root' });
+    try {
+      sheetBox.remove();
+      Object.keys(forms).forEach(function (k) { forms[k].remove(); });
+      app.appendChild(holder);
+      COMP = new MT.Companion({ app: holder, forms: forms, sheetBox: sheetBox, room: room + (WATCH ? '.watch' : ''), store: store, watch: WATCH,
+        getDoc: function () { return doc; }, getSubm: function () { return subm; } });
+      header.remove(); footer.remove(); main.remove();
+    } catch (e) {
+      if (window.console) console.warn('companion failed; classic page', e);
+      COMP = null;
+      holder.remove();
+      document.body.classList.remove('companion');
+      sections.after.insertBefore(sheetBox, sections.after.firstChild);
+      ['checkin', 'vote', 'write', 'after'].forEach(function (k) { main.appendChild(forms[k]); });
+      main.appendChild(sections.handout);
+    }
+  })();
 
   /* ---------------- start ---------------- */
   renderHandout();
@@ -323,14 +382,15 @@
   renderStatus();
   MT.importKey(P.k).then(function (key) {
     var transport = MT.makeTransport({ demo: P.demo, fb: P.fb, nt: P.nt, room: room });
-    R = new MT.Room({ transport: transport, room: room, key: key, scope: 'state', outboxTag: 'phone',
+    R = new MT.Room({ transport: transport, room: room, key: key, scope: 'state', outboxTag: WATCH ? 'phone.watch' : 'phone',
       onChange: function (v) { onState(v.state); },
       onStatus: function () { renderStatus(); document.body.setAttribute('data-connected', R.status.connected ? '1' : '0'); }
     });
-    window.__mt = { room: R, pid: pid, doc: function () { return doc; } };
+    if (WATCH) { R.put = function () { return Promise.resolve(); }; R.outbox = []; R.kick = R.flush = function () {}; }      // watch link: nothing is ever written, no outbox is ever flushed
+    window.__mt = { room: R, pid: pid, doc: function () { return doc; }, companion: function () { return COMP; }, watch: WATCH };
     R.start();
-    if (!store.get('mt.joinsent.' + room)) { store.set('mt.joinsent.' + room, 1); R.put('/p/' + pid, doc); }
-    function wake() { if (document.visibilityState === 'visible') R.resync(); }
+    if (!WATCH && !store.get('mt.joinsent.' + room)) { store.set('mt.joinsent.' + room, 1); R.put('/p/' + pid, doc); }
+    function wake() { if (document.visibilityState === 'visible') { R.resync(); if (COMP && lastState) compCall(function () { COMP.update(lastState); }); } }
     document.addEventListener('visibilitychange', wake);
     window.addEventListener('online', function () { R.resync(); });
     window.addEventListener('pageshow', function (e) { if (e.persisted) R.resync(); });

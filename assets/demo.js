@@ -19,7 +19,7 @@
     }
     if (si >= 3) {
       doc.t2 = { face: Math.min(5, f1 + pick(r, -1, 1)), circle: Math.min(7, c1 + pick(r, 0, 1)) };
-      doc.line = { blank: d.blanks[i % d.blanks.length], verb: C().line.verbs[i === 4 ? 1 : 0] };
+      doc.line = { blank: d.blanks[i % d.blanks.length], verb: C().line.verbs[(d.iru || []).indexOf(i % d.blanks.length) >= 0 ? 1 : 0] };   // the verb each sample needs
     }
     if (si >= 5) {
       doc.t3 = { face: Math.min(5, doc.t2.face + pick(r, 0, 1)), circle: Math.min(7, doc.t2.circle + pick(r, 0, 2)) };
@@ -39,11 +39,11 @@
   };
   MT.demoFill = function (room, n, step, presenter) {
     for (var i = 0; i < n; i++) room.put('/p/' + MT.demoPid(i), MT.demoDoc(i, step || 'after'));
-    if (presenter) room.put('/manual/' + MT.DEMO_PRESENTER_ID, MT.demoPresenterLine());
+    if (presenter && typeof presenter === 'function') presenter(MT.demoPresenterLine());
   };
 
   /* automatic rehearsal: participants answer each step after small random delays */
-  MT.DemoAuto = function (room, n) {
+  MT.DemoAuto = function (room, n, setPresenter) {
     var lastStep = null, timers = [];
     return {
       onState: function (st) {
@@ -51,7 +51,7 @@
         if (step === lastStep) return;
         lastStep = step;
         timers.forEach(clearTimeout); timers = [];
-        if (MT.stepIndex(step) >= MT.stepIndex('write') && !room.view.manual[MT.DEMO_PRESENTER_ID]) room.put('/manual/' + MT.DEMO_PRESENTER_ID, MT.demoPresenterLine());
+        if (MT.stepIndex(step) >= MT.stepIndex('write') && setPresenter && !(st && st.presenter && st.presenter.blank)) setPresenter(MT.demoPresenterLine());
         for (var i = 0; i < n; i++) (function (i) {
           timers.push(setTimeout(function () {
             var pid = MT.demoPid(i), doc = MT.demoDoc(i, step), cur = room.view.p[pid];

@@ -121,7 +121,7 @@
     // kind: 'practice' | 'song' (from stopped/ended)
     var self = this;
     this.stopAudio();
-    this.beats = {}; this.strumLog = []; this.visLog = []; this.shownLog = []; this.cycleLog = [];
+    this.beats = {}; this.strumLog = []; this.visLog = []; this.shownLog = []; this.cycleLog = []; this.loggedC = null;
     this.armed = false;
     if (this.pendingBpm) { this.bpm = this.pendingBpm; this.pendingBpm = null; }
     this.phases = kind === 'practice' ? [{ kind: 'practice', fromCycle: 0 }] : [{ kind: 'song', fromCycle: 0, plan: this.buildPlan(true), shift: 0 }];
@@ -345,11 +345,14 @@
     this.seatsLabel = h('div', { class: 'seats-label' });
     this.armedEl = h('div', { class: 'armed-indicator', role: 'status', hidden: true, text: c.armed });
     this.cardNo = h('div', { class: 'card-counter num' });
+    /* layout: head (counter, beat lights, "quiet" | tempo, seats, armed) / stage (the line | seat arc + chord)
+       / the response row ("aru aru!" or the next line) / the 16-beat band */
     var top = h('div', { class: 'cond-top' }, [
+      h('div', { class: 'cond-meta cond-count' }, [this.counter, this.cardNo]),
       h('div', { class: 'lights-box' }, [this.lights, this.quietEl]),
-      h('div', { class: 'chord-box' }, [this.chordName, this.finger]),
-      h('div', { class: 'cond-meta' }, [this.counter, this.cardNo, this.tempoLabel, this.seatsLabel, this.armedEl])
+      h('div', { class: 'cond-meta cond-info' }, [this.armedEl, this.tempoLabel, this.seatsLabel])
     ]);
+    this.chordBox = h('div', { class: 'chord-box' }, [this.chordName, this.finger]);
     this.bar = h('div', { class: 'cycle-bar' });
     var zoneSpans = [[0, 8], [8, 12], [12, 16]];
     this.zones = zoneSpans.map(function (z, zi) {
@@ -382,9 +385,9 @@
       h('label', { class: 'vol-label' }, [h('span', { text: c.volume }), this.vol])
     ]);
     el.appendChild(top);
-    el.appendChild(this.bar);
-    el.appendChild(h('div', { class: 'cond-stage' }, [this.lineBox, this.arcBox]));
+    el.appendChild(h('div', { class: 'cond-stage' }, [this.lineBox, h('div', { class: 'cond-side' }, [this.arcBox, this.chordBox])]));
     el.appendChild(h('div', { class: 'cond-lower' }, [this.cue, this.preview]));
+    el.appendChild(this.bar);
     el.appendChild(controls);
     el.appendChild(sb);
     this.render(true);
@@ -418,25 +421,34 @@
     var key = N + '|' + flip;
     if (this.arcKey === key) return;
     this.arcKey = key;
-    var W = 240, H = 170, cx = W / 2, cy = 112, R = 96;
-    var r = Math.min(15, R * Math.sin(Math.PI / (2 * (N - 1))) * 0.92);
+    /* viewBox units ≈ stage px (the arc is drawn ~440 px wide in the 1680×920 iframe): seats are points of light,
+       their numbers outside the arc; the presenter is a separate point at the centre */
+    /* 1 unit = 1 px of the 1680×920 stage iframe; in the deck the box is pinned so that (cx, cy) is the sky's pole
+       and R the radius of its seat arc (stage centre 1501.9, 457.7; R 184.6 — see app.css "embed: seat arc") */
+    var W = 560, H = 392, cx = W / 2, cy = 290, R = 184.6, RN = R + 52;
     var svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'arc-svg', 'aria-hidden': 'true' });
+    svg.appendChild(s('path', { d: 'M' + (cx - R) + ' ' + cy + ' A' + R + ' ' + R + ' 0 0 1 ' + (cx + R) + ' ' + cy, class: 'seat-path' }));
     this.seatEls = { 0: null };
     for (var k = 1; k <= N; k++) {
       var pos = flip ? N + 1 - k : k;
       var ang = Math.PI - (pos - 1) * Math.PI / (N - 1);
       var x = cx + R * Math.cos(ang), y = cy - R * Math.sin(ang);
       var g = s('g', { class: 'seat', 'data-seat': k });
-      g.appendChild(s('circle', { cx: x, cy: y, r: r, class: 'seat-shape' }));
-      var t = s('text', { x: x, y: y + r * 0.38, 'text-anchor': 'middle', class: 'seat-num', 'font-size': r * 1.05 });
+      g.appendChild(s('circle', { cx: x, cy: y, r: 7, class: 'seat-shape' }));
+      g.appendChild(s('circle', { cx: x, cy: y, r: 20, class: 'seat-ring' }));
+      // the numeral outside the arc, centred on its ray (baseline offset ≈ 0.36 em of the 40 px figure)
+      var tx = cx + RN * Math.cos(ang), ty = cy - RN * Math.sin(ang) + 14;
+      var t = s('text', { x: tx.toFixed(1), y: ty.toFixed(1), 'text-anchor': 'middle', class: 'seat-num' });
       t.textContent = String(k);
       g.appendChild(t);
       svg.appendChild(g);
       this.seatEls[k] = g;
     }
+    // the presenter is the centre (the sky's pole); the label sits below it with a clear gap
     var pg = s('g', { class: 'seat seat-presenter', 'data-seat': 0 });
-    pg.appendChild(s('rect', { x: cx - 34, y: cy + 22, width: 68, height: 26, class: 'seat-shape' }));
-    var pt = s('text', { x: cx, y: cy + 40, 'text-anchor': 'middle', class: 'seat-num seat-presenter-label' });
+    pg.appendChild(s('circle', { cx: cx, cy: cy, r: 7, class: 'seat-shape' }));
+    pg.appendChild(s('circle', { cx: cx, cy: cy, r: 20, class: 'seat-ring' }));
+    var pt = s('text', { x: cx, y: cy + 82, 'text-anchor': 'middle', class: 'seat-num seat-presenter-label' });
     pt.textContent = c.presenter;
     pg.appendChild(pt);
     svg.appendChild(pg);
@@ -464,45 +476,82 @@
     parts.forEach(function (p, i) { var ts = s('tspan', { x: x, dy: i ? '1.15em' : '0' }); ts.textContent = p; t.appendChild(ts); });
     return t;
   }
-  /* standard ukulele chord chart: four vertical strings (G C E A, left to right), nut at the top,
-     frets below, filled dot with the finger number; o.open draws open-string marks above the nut */
+  /* the chord as the class sees it on the instrument in their hands ("player" view, the form used at the
+     earlier workshop): the neck drawn horizontally, headstock on the left, nut, the first four frets counted from
+     the nut, the start of the body on the right; the 1st string (A) on the top line, the 4th (G) on the bottom.
+     o.chart = {string (1–4 = G C E A), fret, finger}; o.open draws the open strings only; o.mini = compact. */
   P.chordChart = function (o) {
     var mini = !!o.mini;
-    var W = mini ? 60 : 150, H = mini ? 76 : 190;
-    var x0 = mini ? 10 : 30, dx = mini ? 13.3 : 30, y0 = mini ? 10 : 34, fh = mini ? 15 : 36;
-    var svg = s('svg', { viewBox: '0 0 ' + W + ' ' + H, class: 'card-diagram chord-chart' + (mini ? ' chart-mini' : ''), 'aria-hidden': 'true' });
-    for (var i = 0; i < 4; i++) svg.appendChild(s('line', { x1: x0 + i * dx, y1: y0, x2: x0 + i * dx, y2: y0 + 4 * fh, class: 'stroke-draw thin' }));
-    for (var f = 0; f <= 4; f++) svg.appendChild(s('line', { x1: x0, y1: y0 + f * fh, x2: x0 + 3 * dx, y2: y0 + f * fh, class: 'stroke-draw ' + (f === 0 ? 'nut' : 'thin') }));
-    if (o.open) for (var j = 0; j < 4; j++) svg.appendChild(s('circle', { cx: x0 + j * dx, cy: y0 - (mini ? 5 : 14), r: mini ? 3 : 8, class: 'stroke-draw thin' }));
-    if (o.chart) {
-      var cx = x0 + (o.chart.string - 1) * dx, cy = y0 + (o.chart.fret - 0.5) * fh, r = mini ? 5 : 13;
-      svg.appendChild(s('circle', { cx: cx, cy: cy, r: r, class: 'fill-draw finger-dot' }));
-      if (!mini) { var t = label(cx, cy + 7, o.chart.finger, 'dia-dotnum'); svg.appendChild(t); }
+    var gap = mini ? 28 : 40, fw = mini ? 66 : 130, r = mini ? 26 : 26, fs = mini ? 42 : 36;
+    var pad = gap * 0.55, hx0 = mini ? 10 : 22, nut = hx0 + (mini ? 74 : 128);
+    var y0 = gap * 1.35 + pad, top = y0 - pad, bot = y0 + 3 * gap + pad;
+    var xb = nut + 4 * fw + fw * 0.3, W = xb + gap * 2.6, H = bot + gap * 1.35;
+    var svg = s('svg', { viewBox: '0 0 ' + W.toFixed(0) + ' ' + H.toFixed(0), class: 'card-diagram chord-chart neck' + (mini ? ' chart-mini' : ''), 'aria-hidden': 'true' });
+    var fl = gap * 0.7, post = hx0 + (nut - hx0) * 0.34;
+    // headstock (flares away from the nut), with four tuning posts
+    svg.appendChild(s('path', { class: 'stroke-draw neck-wood', d: 'M' + nut + ' ' + top + ' L' + (hx0 + gap * 0.5) + ' ' + (top - fl) + ' Q' + hx0 + ' ' + (top - fl) + ' ' + hx0 + ' ' + (top - fl + gap * 0.5) +
+      ' L' + hx0 + ' ' + (bot + fl - gap * 0.5) + ' Q' + hx0 + ' ' + (bot + fl) + ' ' + (hx0 + gap * 0.5) + ' ' + (bot + fl) + ' L' + nut + ' ' + bot }));
+    // neck edges, then the body's shoulders and the rim of the sound hole
+    svg.appendChild(s('path', { class: 'stroke-draw neck-wood', d: 'M' + nut + ' ' + top + ' L' + xb + ' ' + top + ' C' + (xb + gap * 0.9) + ' ' + top + ' ' + (xb + gap * 1.4) + ' ' + (top - gap * 1.1) + ' ' + W + ' ' + (top - gap * 1.25) }));
+    svg.appendChild(s('path', { class: 'stroke-draw neck-wood', d: 'M' + nut + ' ' + bot + ' L' + xb + ' ' + bot + ' C' + (xb + gap * 0.9) + ' ' + bot + ' ' + (xb + gap * 1.4) + ' ' + (bot + gap * 1.1) + ' ' + W + ' ' + (bot + gap * 1.25) }));
+    var hr = gap * 1.55, hc = W + gap * 0.75;
+    svg.appendChild(s('path', { class: 'stroke-draw thin neck-wood', d: 'M' + W + ' ' + ((top + bot) / 2 - Math.sqrt(hr * hr - Math.pow(hc - W, 2))) + ' A' + hr + ' ' + hr + ' 0 0 0 ' + W + ' ' + ((top + bot) / 2 + Math.sqrt(hr * hr - Math.pow(hc - W, 2))) }));
+    // frets 1–4 (the nut is fret 0, drawn bold)
+    for (var f = 1; f <= 4; f++) svg.appendChild(s('line', { x1: nut + f * fw, y1: top, x2: nut + f * fw, y2: bot, class: 'stroke-draw thin fret' }));
+    svg.appendChild(s('line', { x1: nut, y1: top - 2, x2: nut, y2: bot + 2, class: 'stroke-draw nut' }));
+    // four strings, row 0 (top) = 1st string A … row 3 (bottom) = 4th string G
+    for (var i = 0; i < 4; i++) {
+      var y = y0 + i * gap;
+      svg.appendChild(s('line', { x1: post, y1: y, x2: W, y2: y, class: 'stroke-draw thin string string-' + (4 - i) }));
+      svg.appendChild(s('circle', { cx: post, cy: y, r: mini ? 3.5 : 5, class: 'fill-draw neck-post' }));
     }
+    if (o.chart) {
+      var cx = nut + (o.chart.fret - 0.5) * fw, cy = y0 + (4 - o.chart.string) * gap;
+      svg.appendChild(s('circle', { cx: cx, cy: cy, r: r, class: 'fill-draw finger-dot' }));
+      var t = s('text', { x: cx, y: cy + fs * 0.36, 'text-anchor': 'middle', class: 'dia-label dia-dotnum', style: 'font-size:' + fs + 'px' });
+      t.textContent = o.chart.finger;
+      svg.appendChild(t);
+    }
+    svg.__geo = { nut: nut, fw: fw, top: top, bot: bot, xb: xb, W: W, H: H, y0: y0, gap: gap };
+    if (o.sides) {
+      // which line is which, in the hand: the top line is the string nearest the floor, the bottom one nearest the face
+      var lx = W + 14, vw = W + 128;
+      svg.appendChild(label(lx, y0 + 11, C().conductor.sideFloor, 'dia-small dia-side', 'start'));
+      svg.appendChild(label(lx, y0 + 3 * gap + 11, C().conductor.sideFace, 'dia-small dia-side', 'start'));
+      svg.setAttribute('viewBox', '0 0 ' + vw.toFixed(0) + ' ' + H.toFixed(0));
+      svg.__geo.W = vw;
+    }
+    if (o.open) for (var j = 0; j < 4; j++) svg.appendChild(s('circle', { cx: nut - gap * 0.62, cy: y0 + j * gap, r: gap * 0.22, class: 'stroke-draw open-mark' }));
     return svg;
   };
+  /* card 1, the strum: the same instrument; the right thumb strokes down over the body, the left hand only touches */
   P.rhythmDiagram = function () {
     var c = C().conductor;
-    var svg = s('svg', { viewBox: '0 0 340 170', class: 'card-diagram', 'aria-hidden': 'true' });
-    for (var i = 0; i < 4; i++) svg.appendChild(s('line', { x1: 30, y1: 50 + i * 20, x2: 310, y2: 50 + i * 20, class: 'stroke-draw thin' }));
-    svg.appendChild(s('path', { d: 'M230 20 L230 140 M216 122 L230 142 L244 122', class: 'stroke-draw bold' }));
-    svg.appendChild(label(230, 162, c.thumb, 'dia-small'));
-    svg.appendChild(s('path', { d: 'M70 38 q8 -14 16 0 q8 -14 16 0', class: 'stroke-draw thin' }));
-    svg.appendChild(label(86, 162, c.touch, 'dia-small'));
+    var svg = this.chordChart({}), g = svg.__geo;
+    var H = g.H + 70, ax = g.xb + g.gap * 0.9;
+    svg.setAttribute('viewBox', '0 0 ' + g.W.toFixed(0) + ' ' + H.toFixed(0));
+    svg.setAttribute('class', svg.getAttribute('class') + ' rhythm');
+    svg.appendChild(s('path', { d: 'M' + ax + ' ' + (g.top - g.gap * 0.9) + ' L' + ax + ' ' + (g.bot + g.gap * 0.6) + ' M' + (ax - 18) + ' ' + (g.bot + g.gap * 0.6 - 26) + ' L' + ax + ' ' + (g.bot + g.gap * 0.6 + 2) + ' L' + (ax + 18) + ' ' + (g.bot + g.gap * 0.6 - 26), class: 'stroke-draw bold strum-arrow' }));
+    var tx = g.nut + g.fw * 1.5, ty = g.top - 14;
+    svg.appendChild(s('path', { d: 'M' + (tx - 42) + ' ' + ty + ' q21 -26 42 0 q21 -26 42 0', class: 'stroke-draw touch-mark' }));
+    svg.appendChild(label(tx, H - 12, c.touch, 'dia-small'));
+    svg.appendChild(label(Math.min(ax, g.W - 90), H - 12, c.thumb, 'dia-small'));
     return svg;
   };
+  /* ⑤ the 16-beat band as on the song screen: 8 / 4 / 4 points */
   P.bandDiagram = function () {
     var c = C().conductor;
-    var svg = s('svg', { viewBox: '0 0 360 120', class: 'card-diagram band', 'aria-hidden': 'true' });
-    var x = 10, w = 19, gap = 2;
+    var svg = s('svg', { viewBox: '0 0 700 170', class: 'card-diagram band', 'aria-hidden': 'true' });
+    var x = 30, step = 34;
+    var cx = [];
     for (var b = 0; b < 16; b++) {
-      if (b === 8 || b === 12) x += 8;
-      svg.appendChild(s('rect', { x: x, y: 10, width: w - gap, height: 24, class: 'band-cell band-' + (b < 8 ? 'read' : b < 12 ? 'aru' : 'strum') }));
-      x += w;
+      if (b === 8 || b === 12) x += 34;
+      svg.appendChild(s('circle', { cx: x, cy: 30, r: b < 8 ? 6 : 8, class: 'band-cell band-' + (b < 8 ? 'read' : b < 12 ? 'aru' : 'strum') }));
+      cx.push(x); x += step;
     }
-    svg.appendChild(label(10 + 4 * w, 56, c.bandRead, 'dia-small'));
-    svg.appendChild(label(10 + 8 * w + 8 + 2 * w, 56, c.bandAru, 'dia-small'));
-    svg.appendChild(label(10 + 12 * w + 16 + 2 * w, 56, c.bandStrum, 'dia-small'));
+    svg.appendChild(label((cx[0] + cx[7]) / 2, 92, c.bandRead, 'dia-small'));
+    svg.appendChild(label((cx[8] + cx[11]) / 2, 92, c.bandAru, 'dia-small dia-aru'));
+    svg.appendChild(label((cx[12] + cx[15]) / 2, 92, c.bandStrum, 'dia-small'));
     return svg;
   };
 
@@ -541,11 +590,9 @@
     el.textContent = '';
     el.appendChild(h('div', { class: 'card-title', text: card.title }));
     if (card.kind === 'rhythm') el.appendChild(this.rhythmDiagram());
-    else if (card.kind === 'open') el.appendChild(this.chordChart({ open: true }));
+    else if (card.kind === 'open') el.appendChild(this.chordChart({ open: true, sides: true }));
     else if (card.kind === 'chordC' || card.kind === 'chordAm') {
-      var chart = this.chordChart({ chart: c.charts[card.kind === 'chordC' ? 'C' : 'Am'] });
-      if (card.key) el.appendChild(h('div', { class: 'chart-row' }, [chart, h('ul', { class: 'finger-key' }, c.fingerKey.map(function (k) { return h('li', { text: k }); }))]));
-      else el.appendChild(chart);
+      el.appendChild(this.chordChart({ chart: c.charts[card.kind === 'chordC' ? 'C' : 'Am'], sides: true }));
     }
     else if (card.kind === 'line') { el.appendChild(this.bandDiagram()); el.appendChild(MT.renderLine(h('div', { class: 'card-line' }), c.exampleLine)); }
     else if (card.kind === 'refrain') { el.appendChild(h('div', { class: 'refrain-text', text: c.refrain })); el.appendChild(h('div', { class: 'refrain-text', text: c.refrain })); }
@@ -556,7 +603,10 @@
   };
   P.fitMain = function () {
     var max = parseFloat(getComputedStyle(this.lineBox).fontSize) || 48;
-    MT.fit(this.lineEl, Math.max(10, max), 8, this.lineBox);
+    // look only: a pathologically wide line (e.g. 20 emoji) may also use the width beside the seat arc
+    this.el.classList.remove('is-long');
+    var got = MT.fit(this.lineEl, Math.max(10, max), 8, this.lineBox);
+    if (this.mainKey && this.mainKey.charAt(0) === 'L' && got < root.innerHeight * 0.052) { this.el.classList.add('is-long'); MT.fit(this.lineEl, Math.max(10, max), 8, this.lineBox); }
     this.fitSize = this.lineBox.clientWidth + 'x' + this.lineBox.clientHeight;
   };
   P.resize = function () { this.mainKey = ''; this.arcKey = ''; this.render(true); };
@@ -569,9 +619,11 @@
       if (this.logVis) this.visLog.push({ g: cur.g, at: this.now(), sched: cur.t, audioTime: this.ctx ? this.ctx.currentTime : null, domain: this.clockDomain });
       if (this.transitionBeat === cur.g) { this.transitionBeat = null; this.phase = 'song'; this.fire('started'); }
       if (cur.end) { this.finish(); return; }
-      if (!cur.countIn && cur.b === 0) {
+      if (!cur.countIn && cur.c !== this.loggedC) {   // a new cycle, even if a slow frame missed its first beat
+        this.loggedC = cur.c;
         var en0 = cur.ph && cur.ph.kind === 'song' ? this.entryAt(cur.c, cur.ph) : null;
         this.cycleLog.push({ c: cur.c, kind: cur.ph.kind, type: en0 ? en0.e.type : 'practice', n: en0 && en0.e.n || null, blank: en0 && en0.e.line ? en0.e.line.blank : null, card: this.card, bpm: this.bpm, t: cur.t, seats: this.seatCount() });
+        if (this.opts.onCycle) { var oc = this.opts.onCycle, ce = en0 ? en0.e : null, cs = ce && ce.type === 'line' ? MT.seatFor(ce.n, this.seatCount()) : null, cb = this.bpm; try { oc({ type: ce ? ce.type : 'practice', line: ce && ce.line ? { blank: ce.line.blank, verb: ce.line.verb } : null, seat: cs, bpm: cb }); } catch (e) { /* never disturb the song */ } }
       }
       this.render(false);
     }
@@ -647,6 +699,12 @@
       }
     }
     this.cue.classList.toggle('is-on', cueOn);
+    // look only: the line steps back while "aru aru!" takes the stage; the response row exists where it is used
+    var ck = running && cur && !cur.pre && !countIn && cur.ph && cur.ph.kind === 'practice' ? (c.cards[this.card] || {}).kind : '';
+    this.el.classList.toggle('is-response', cueOn);
+    this.el.classList.toggle('has-cue', this.phase === 'song' || ck === 'line');
+    this.el.setAttribute('data-card-kind', ck || '');
+    this.el.setAttribute('data-entry', entry && running ? entry.e.type : '');
     this.lights.classList.toggle('is-quiet', quiet);
     this.quietEl.classList.toggle('is-on', quiet);
     this.el.classList.toggle('is-quiet', quiet);
