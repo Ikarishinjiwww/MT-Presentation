@@ -384,10 +384,9 @@ body.screen .screen-main { padding: var(--mt-sspace-2) var(--mt-sspace-2); }
 .beat-lights.is-quiet .beat-light { transform: scale(var(--mt-quiet-scale)); opacity: var(--mt-quiet-opacity); }
 /* The lamps are what people strum to, so they also say what the left hand holds now, in the colours of the marks on
    the fingering pictures: open strings = ink, C = amber (the default above), Am = coral. The accompaniment stays on
-   Am through the last four beats, so the band's moving point does too. */
+   Am through the last four beats (the band shows them in the same coral, see .zone-2 below). */
 .sview-conductor[data-hand="open"] .beat-light.is-on { background: var(--mt-text); border-color: var(--mt-text); filter: var(--mt-glow-ink); }
 .sview-conductor[data-hand="Am"] .beat-light.is-on { background: var(--mt-attention); border-color: var(--mt-attention); filter: var(--mt-glow-c); }
-.sview-conductor[data-hand="Am"] .zone-2 .cycle-cell.is-on { background: var(--mt-attention); filter: var(--mt-glow-c); }
 .quiet-cue { font-size: var(--mt-sfs-base); font-weight: var(--mt-weight-text); color: var(--mt-text-secondary); line-height: 1; visibility: hidden; white-space: nowrap; letter-spacing: 0.1em; }
 .quiet-cue.is-on { visibility: visible; }
 /* the line */
@@ -427,7 +426,7 @@ body.screen .screen-main { padding: var(--mt-sspace-2) var(--mt-sspace-2); }
 .touch-mark { stroke: var(--mt-text-secondary); }
 .band-cell { fill: var(--mt-text-secondary); }
 .band-aru { fill: var(--mt-attention); filter: var(--mt-glow-c); }
-.band-strum { fill: var(--mt-text-muted); }
+.band-strum { fill: var(--mt-attention); opacity: 0.45; }   /* still Am, as on the band below */
 /* the neck (horizontal chord drawing) */
 .neck .neck-wood { stroke: var(--mt-text-secondary); }
 .neck .fret { stroke: var(--mt-text-secondary); }
@@ -477,6 +476,11 @@ body.screen .screen-main { padding: var(--mt-sspace-2) var(--mt-sspace-2); }
 .zone-1 .cycle-cell.is-past { opacity: 0.85; background: var(--mt-attention); }
 .cycle-cell.is-on { background: var(--mt-beat-on); transform: scale(2.2); filter: var(--mt-glow-a); opacity: 1; }
 .zone-1 .cycle-cell.is-on { background: var(--mt-attention); filter: var(--mt-glow-c); }
+/* beats 13–16: nobody speaks, but the chord is still Am: the same coral, one step quieter than the response zone,
+   so beats 9–16 read as one stretch of Am */
+.zone-2 .cycle-cell { background: var(--mt-attention); opacity: 0.3; }
+.zone-2 .cycle-cell.is-past { opacity: 0.6; background: var(--mt-attention); }
+.zone-2 .cycle-cell.is-on { background: var(--mt-attention); filter: var(--mt-glow-c); opacity: 1; }
 .zone-label { font-size: var(--mt-sfs-sm); text-align: center; color: var(--mt-text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.2; font-weight: var(--mt-weight-text); }
 .cycle-zone.is-active .zone-label { color: var(--mt-text); }
 .cycle-zone.zone-1.is-active .zone-label { color: var(--mt-attention); }
