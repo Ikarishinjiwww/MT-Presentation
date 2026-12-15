@@ -510,7 +510,7 @@
     }
     if (o.chart) {
       var cx = nut + (o.chart.fret - 0.5) * fw, cy = y0 + (4 - o.chart.string) * gap;
-      svg.appendChild(s('circle', { cx: cx, cy: cy, r: r, class: 'fill-draw finger-dot' }));
+      svg.appendChild(s('circle', { cx: cx, cy: cy, r: r, class: 'fill-draw finger-dot finger-' + (o.chart === C().conductor.charts.C ? 'c' : 'am') }));
       var t = s('text', { x: cx, y: cy + fs * 0.36, 'text-anchor': 'middle', class: 'dia-label dia-dotnum', style: 'font-size:' + fs + 'px' });
       t.textContent = o.chart.finger;
       svg.appendChild(t);
@@ -654,6 +654,11 @@
     var entry = null;
     if (cur && cur.ph && !countIn) entry = this.entryAt(cur.c, cur.ph);
     if (entry && entry.e.type === 'final') chord = 'C';
+    // what the left hand holds now, for the lamps (they are what people strum to): nothing yet on the first two
+    // practice cards (the strum, open strings), from then on the chord of the beat
+    var handKind = this.phase === 'practice' ? (c.cards[this.card] || {}).kind : '';
+    var hand = handKind === 'rhythm' || handKind === 'open' ? 'open' : chord;
+    if (this.handKey !== hand) { this.handKey = hand; this.el.setAttribute('data-hand', hand); }
     // one label per chord span: a zone that keeps the previous zone's chord shows none (Am spans beats 9–16 once)
     var zNow = running && !countIn && b >= 0 ? (b < 8 ? 0 : b < 12 ? 1 : 2) : -1, prevName = null, owner = -1, owners = [];
     this.zones.forEach(function (z, zi) {

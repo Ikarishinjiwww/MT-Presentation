@@ -71,6 +71,11 @@ button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .diag { margin: var(--mt-space-4); padding: var(--mt-space-4); border-radius: var(--mt-radius); background: var(--mt-attention-bg); color: var(--mt-text); font-weight: var(--mt-weight-strong); }
 @keyframes mt-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes mt-rise-in { from { opacity: 0; transform: translateY(0.35em); } to { opacity: 1; transform: none; } }
+/* On the stage a view that comes up, and a practice card that replaces another, arrive instead of cutting in.
+   Opacity only (no layout, no fitting is touched), over while it runs and gone afterwards (fill backwards).
+   The song's own lines are left alone: they change exactly on the beat. */
+body.screen .sview:not([hidden]) { animation: mt-fade-in var(--mt-dur-base) var(--mt-ease) backwards; }
+body.screen .line-box.mode-card .line-current > * { animation: mt-fade-in var(--mt-dur-base) var(--mt-ease) backwards; }
 
 /* ======================= PHONE ======================= */
 body.phone { font-size: var(--mt-fs-base); background: var(--mt-page); background-image: var(--mt-page-sky); background-attachment: fixed; }
@@ -377,6 +382,12 @@ body.screen .screen-main { padding: var(--mt-sspace-2) var(--mt-sspace-2); }
 .beat-light { width: calc(var(--vm) * 4.6); height: calc(var(--vm) * 4.6); border-radius: 50%; border: var(--mt-border-strong) solid var(--mt-beat-off); background: transparent; transition: transform var(--mt-dur-fast) linear, opacity var(--mt-dur-fast) linear; }
 .beat-light.is-on { background: var(--mt-beat-on); border-color: var(--mt-beat-on); filter: var(--mt-glow-a); }
 .beat-lights.is-quiet .beat-light { transform: scale(var(--mt-quiet-scale)); opacity: var(--mt-quiet-opacity); }
+/* The lamps are what people strum to, so they also say what the left hand holds now, in the colours of the marks on
+   the fingering pictures: open strings = ink, C = amber (the default above), Am = coral. The accompaniment stays on
+   Am through the last four beats, so the band's moving point does too. */
+.sview-conductor[data-hand="open"] .beat-light.is-on { background: var(--mt-text); border-color: var(--mt-text); filter: var(--mt-glow-ink); }
+.sview-conductor[data-hand="Am"] .beat-light.is-on { background: var(--mt-attention); border-color: var(--mt-attention); filter: var(--mt-glow-c); }
+.sview-conductor[data-hand="Am"] .zone-2 .cycle-cell.is-on { background: var(--mt-attention); filter: var(--mt-glow-c); }
 .quiet-cue { font-size: var(--mt-sfs-base); font-weight: var(--mt-weight-text); color: var(--mt-text-secondary); line-height: 1; visibility: hidden; white-space: nowrap; letter-spacing: 0.1em; }
 .quiet-cue.is-on { visibility: visible; }
 /* the line */
@@ -423,8 +434,9 @@ body.screen .screen-main { padding: var(--mt-sspace-2) var(--mt-sspace-2); }
 .neck .string { stroke: var(--mt-text); }
 .neck .nut { stroke: var(--mt-text); }
 .neck .neck-post { fill: var(--mt-text-secondary); }
-.neck .open-mark { stroke: var(--mt-cat-a); }
+.neck .open-mark { stroke: var(--mt-text); }
 .finger-dot { fill: var(--mt-attention); filter: var(--mt-glow-c); }
+.finger-dot.finger-c { fill: var(--mt-cat-a); filter: var(--mt-glow-a); }
 /* side: seat arc above, chord below */
 /* the seat arc sits at ONE fixed place in the view (the world's beat rings start from its centre): never moved by the line or the card */
 .seat-arc { position: absolute; z-index: 1; right: calc(var(--vm) * 2); top: calc(var(--vm) * 11); width: calc(var(--vm) * 56); min-height: 0; transition: opacity var(--mt-dur-base) var(--mt-ease); }
@@ -612,6 +624,7 @@ body.screen .sheet-wrap { padding: 0; font-size: calc(var(--us) * 48); align-ite
 .zone-chord { font-family: var(--mt-font-figures); font-weight: var(--mt-weight-figure); font-size: var(--mt-sfs-sm); line-height: 1; color: var(--mt-text); opacity: 0.62; text-align: left; white-space: nowrap; transition: opacity var(--mt-dur-base) var(--mt-ease), color var(--mt-dur-base) var(--mt-ease); }
 .zone-chord.is-cont { visibility: hidden; }
 .zone-chord.is-now { opacity: 1; color: var(--mt-cat-a); text-shadow: var(--mt-halo-a); }
+.zone-chord.is-now[data-chord="Am"] { color: var(--mt-attention); text-shadow: var(--mt-halo-c); }
 .sview-conductor[data-entry="intro"] .zone-chord, .sview-conductor[data-entry="refrain"] .zone-chord { opacity: 0.5; }
 .chord-now { position: absolute; right: calc(var(--vm) * 38); top: calc(var(--vm) * -2.6); font-family: var(--mt-font-text); font-weight: var(--mt-weight-text); font-size: calc(var(--vm) * 3); letter-spacing: 0.12em; color: var(--mt-cat-a); text-shadow: var(--mt-halo-a); visibility: hidden; }
 .chord-box.is-running .chord-now { visibility: visible; }
